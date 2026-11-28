@@ -20,3 +20,9 @@
 
 ## Next Steps:
 Turner: Find a way to connect to PubMed Server/create the code to do so and the bridge. Work on agent loop.
+
+
+## Simplified Architecure - Python Only Agent
+Instead of having a full application frontend, REST API, and backend, have a Python CLI app similar to labs done throughout the class. We can circle back and have a frontend for the demo if we get the main application running
+
+Documenting proposed project setup and architecture here: https://docs.google.com/document/d/1lw9T-84fJBrMIdlgy-bUvZ0T2U10QFNov-wQdoE4dVU/edit?usp=sharing
