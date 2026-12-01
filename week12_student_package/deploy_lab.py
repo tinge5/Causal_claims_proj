@@ -9,7 +9,7 @@ import shop as _shop                      # provided; used by TODO 6
 #      Demo and integration lead. With 4 members, one person holds both Reliability and Demo.
 GROUP_NAME = "Causal Claims"
 GROUP = [("Turner Inge", "Agent Integration Lead"), ("Shannon Kariuki", "Cost and cloud lead"), ("Kyle Nguyen",
-                                                                                                 "Model lead"), ("Name 4", "Reliability lead"), ("Name 5", "Demo and integration lead")]
+                                                                                                 "Model lead"), ("Rebecca Jackson", "Reliability lead"), ("Name 5", "Demo and integration lead")]
 
 # ---- PART B: your serving configuration for the toy server (see toyserve.py). Change it, run
 #      `python toyserve.py`, and look for a config that meets the targets at 10 and 100 users on as few GPUs as you can.

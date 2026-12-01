@@ -9,6 +9,7 @@
 | Shannon Kariuki | Cost and cloud lead | Deployed the agent and mcp servers to the cloud |
 | Kyle Nguyen | Model lead | Definining the statistical tool that LLMs can call, agent orchestration |
 | <Turner Inge> | Agent Integration Lead | Connecting the model, agent loop, MCP server, and application.  |
+| Rebecca Jackson | Reliability Lead | <fill>  |
 | <fill> | Demo and integration lead | <fill> |
 
 ## 2. Our project in one page
