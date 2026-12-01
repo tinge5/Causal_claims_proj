@@ -1,0 +1,14 @@
+what,price,unit,note
+Vast.ai H100 (marketplace),2.14,$ per GPU-hour,Oct 2026 list price survey; varies by host
+Lambda H100,3.99,$ per GPU-hour,Oct 2026 list price survey
+RunPod H100,3.99,$ per GPU-hour,Oct 2026 list price survey
+Nebius H100,4.50,$ per GPU-hour,Oct 2026 list price survey
+CoreWeave H100,6.16,$ per GPU-hour,Oct 2026 list price survey (8-GPU node price / 8)
+AWS H100 (p5),6.88,$ per GPU-hour,Oct 2026 list price survey (8-GPU node price / 8)
+Oracle H100,10.00,$ per GPU-hour,Oct 2026 list price survey
+Google Cloud H100 (a3),11.06,$ per GPU-hour,Oct 2026 list price survey (8-GPU node price / 8)
+Azure H100 (ND),12.29,$ per GPU-hour,Oct 2026 list price survey (8-GPU node price / 8)
+Hosted API input (illustrative),3.00,$ per million tokens,ILLUSTRATIVE: look up the real price of your chosen model
+Hosted API output (illustrative),15.00,$ per million tokens,ILLUSTRATIVE: look up the real price of your chosen model
+Hosted API cached input (illustrative),0.10,fraction of input price,ILLUSTRATIVE: providers differ; some have no cache discount
+Laptop with a local runtime,0,$,Free except your electricity; bring a charger
