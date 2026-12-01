@@ -1,0 +1,38 @@
+# The two MCP services for the repo-root compose.yaml. Shannon/Turner add the `agent` service
+# (sketched at the bottom) once main.py serves the web app.
+services:
+  stats-mcp:
+    build: ./mcp_servers
+    environment:
+      SERVER: statistics
+      PORT: "8001"
+    ports: ["8001:8001"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  pubmed-mcp:
+    build: ./mcp_servers
+    environment:
+      SERVER: pubmed
+      PORT: "8002"
+      NCBI_EMAIL: ${NCBI_EMAIL:-}
+      NCBI_API_KEY: ${NCBI_API_KEY:-}
+    ports: ["8002:8002"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8002/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+#  agent:
+#    build: .
+#    env_file: .env
+#    environment:
+#      MCP_SERVERS_JSON: '[{"name":"statistics","transport":"streamable_http","url":"http://stats-mcp:8001/mcp"},{"name":"pubmed","transport":"streamable_http","url":"http://pubmed-mcp:8002/mcp"}]'
+#    depends_on:
+#      stats-mcp: {condition: service_healthy}
+#      pubmed-mcp: {condition: service_healthy}
+#    ports: ["8080:8080"]

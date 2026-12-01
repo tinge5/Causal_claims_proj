@@ -1,0 +1,24 @@
+{
+  "description": "US adults aged 20+ from the CDC National Health and Nutrition Examination Survey, 2017-2018",
+  "source": "CDC NCHS NHANES 2017-2018 public-use files DEMO_J, BMX_J, BPX_J, SMQ_J, DIQ_J, PAQ_J (public domain), https://wwwn.cdc.gov/Nchs/Data/Nhanes/Public/2017/DataFiles/",
+  "rows": 5569,
+  "columns": {
+    "age": "Age in years at screening (80 means 80 or older)",
+    "sex": "male or female",
+    "education": "Highest education: less_than_hs, high_school, some_college, college_grad",
+    "income_poverty_ratio": "Family income divided by the poverty line (0 to 5; 5 means 5 or more)",
+    "bmi": "Body mass index in kg/m^2 (measured by staff)",
+    "obese": "1 if BMI is 30 or more, else 0",
+    "systolic_bp": "Mean systolic blood pressure in mmHg (average of up to 3 readings)",
+    "diastolic_bp": "Mean diastolic blood pressure in mmHg (average of up to 3 readings)",
+    "ever_smoker": "1 if smoked at least 100 cigarettes in their life, else 0",
+    "current_smoker": "1 if smokes now (every day or some days), else 0",
+    "diabetes": "1 if a doctor ever said they have diabetes, else 0 (borderline counted as 0)",
+    "vigorous_activity": "1 if they do vigorous-intensity recreational activity, else 0"
+  },
+  "caveats": [
+    "Cross-sectional survey: exposure and outcome are measured at the same time, so temporal order is unknown.",
+    "Analyses are unweighted, so estimates describe this sample, not the US population.",
+    "Smoking, diabetes and activity are self-reported."
+  ]
+}

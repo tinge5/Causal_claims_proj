@@ -8,8 +8,8 @@ import shop as _shop                      # provided; used by TODO 6
 # ---- WHO YOU ARE (4 or 5 members). Roles: Serving lead, Cost and cloud lead, Model lead, Reliability lead,
 #      Demo and integration lead. With 4 members, one person holds both Reliability and Demo.
 GROUP_NAME = "Causal Claims"
-GROUP = [("Turner Inge", "Agent Integration Lead"), ("Shannon Kariuki", "Cost and cloud lead"), ("Kyle Nguyen",
-                                                                                                 "Model lead"), ("Rebecca Jackson", "Reliability lead"), ("Name 5", "Demo and integration lead")]
+GROUP = [("Turner Inge", "Agent Integration Lead"), ("Shannon Kariuki", "Cost and cloud lead"), 
+         ("Kyle Nguyen", "Model lead"), ("Rebecca Jackson", "Reliability lead"), ("Ally Atkins", "Demo and integration lead")]
 
 # ---- PART B: your serving configuration for the toy server (see toyserve.py). Change it, run
 #      `python toyserve.py`, and look for a config that meets the targets at 10 and 100 users on as few GPUs as you can.
@@ -20,26 +20,26 @@ CONFIG = {"batching": "continuous", "max_batch": 32, "prefix_cache": True,
 CHOICE = {
     "model_class": "hosted",                  # "8B", "32B", "70B" or "hosted"
     # free text: which model, which version
-    "model_name": "Google Gemeni",
+    "model_name": "Gemini 3.5 Flash-Lite (gemini-3.5-flash-lite) via the Gemini API",
     # YOUR Week 11 harness pass rate for this model at full precision, e.g. 0.88
-    "harness_pass_rate": None,
+    "harness_pass_rate": 1.0,
     # "laptop", "hosted_api", "gpu_cloud" or "hyperscaler"
     "environment": "hosted_api",
     "fallback_environment": "laptop",         # a different one from the list above
     # $ per GPU-hour if you chose gpu_cloud or hyperscaler (check a live page)
     "gpu_price_hr": None,
     # $ per million input tokens if you chose hosted_api
-    "api_price_in_per_m": None,
-    "api_price_out_per_m": None,          # $ per million output tokens
+    "api_price_in_per_m": 0.30,
+    "api_price_out_per_m": 2.50,          # $ per million output tokens
     # "2026-11-24": the day you looked the prices up
-    "price_date_checked": "",
-    "price_source": "",                   # the URL or page name you used
+    "price_date_checked": "2026-12-01",
+    "price_source": "https://aistudio.google.com/docs/pricing (Gemini 3.5 Flash-Lite, paid tier)",                   # the URL or page name you used
     # your honest estimate for your project, e.g. 10000
-    "expected_tasks_per_month": None,
+    "expected_tasks_per_month": 200,
     # average busy fraction if you run GPUs, e.g. 0.25
     "expected_gpu_utilization": None,
     # the number you put in the memo; must match the recomputation within 15%
-    "claimed_cost_per_1k_tasks": None,
+    "claimed_cost_per_1k_tasks": 8.37,
 }
 
 # ======================= PART A: serving math (20 points) =======================

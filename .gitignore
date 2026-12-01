@@ -2,3 +2,6 @@
 notes.txt
 tests
 
+mcp_servers/data/raw/
+.venv/
+__pycache__/

@@ -108,26 +108,42 @@ class MCPClientManager:
 
             for index, config in enumerate(self.server_configs):
                 name = config.get("name", "mcp-server-{0}".format(index + 1)).strip()
+                # Each server gets its own exit stack, so a server that fails halfway through
+                # connecting is cleaned up on its own instead of poisoning the shared stack.
+                server_stack = AsyncExitStack()
                 try:
                     session = await asyncio.wait_for(
-                        self._connect_one(stack, name, config),
+                        self._connect_one(server_stack, name, config),
                         timeout=self.connection_timeout,
                     )
-                    self._sessions[name] = session
                     result = await asyncio.wait_for(
                         session.list_tools(), timeout=self.connection_timeout
                     )
-                    self._discovered_tools[name] = result
                     tools = self._get(result, "tools", [])
                     if not isinstance(tools, list):
                         raise MCPClientError("MCP server returned an invalid tool list.")
-                    for tool in tools:
-                        self._register_tool(name, session, tool)
-                    logger.info("Connected to MCP server %s and discovered %d tools", name, len(tools))
-                except Exception as exc:
-                    message = "MCP server {0} unavailable: {1}".format(name, self._safe_error(exc))
+                except (Exception, asyncio.CancelledError) as exc:
+                    # An unreachable server surfaces as CancelledError from the transport's task
+                    # group, which `except Exception` does not catch. Clean up and carry on.
+                    try:
+                        await server_stack.aclose()
+                    except BaseException:  # the transport re-raises its connection error here
+                        pass
+                    detail = (
+                        "server unreachable"
+                        if isinstance(exc, asyncio.CancelledError)
+                        else self._safe_error(exc)
+                    )
+                    message = "MCP server {0} unavailable: {1}".format(name, detail)
                     self._connection_failures.append(message)
                     logger.warning("%s", message)
+                    continue
+                stack.push_async_callback(server_stack.aclose)
+                self._sessions[name] = session
+                self._discovered_tools[name] = result
+                for tool in tools:
+                    self._register_tool(name, session, tool)
+                logger.info("Connected to MCP server %s and discovered %d tools", name, len(tools))
 
             self._build_tool_registry()
             if not self._tool_registry:
