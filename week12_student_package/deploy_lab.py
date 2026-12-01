@@ -8,8 +8,8 @@ import shop as _shop                      # provided; used by TODO 6
 # ---- WHO YOU ARE (4 or 5 members). Roles: Serving lead, Cost and cloud lead, Model lead, Reliability lead,
 #      Demo and integration lead. With 4 members, one person holds both Reliability and Demo.
 GROUP_NAME = "Causal Claims"
-GROUP = [("Turner Inge", "Agent Integration Lead"), ("Name 2", "Cost and cloud lead"), ("Kyle Nguyen",
-                                                                            "Model lead"), ("Name 4", "Reliability lead"), ("Name 5", "Demo and integration lead")]
+GROUP = [("Turner Inge", "Agent Integration Lead"), ("Shannon Kariuki", "Cost and cloud lead"), ("Kyle Nguyen",
+                                                                                                 "Model lead"), ("Name 4", "Reliability lead"), ("Name 5", "Demo and integration lead")]
 
 # ---- PART B: your serving configuration for the toy server (see toyserve.py). Change it, run
 #      `python toyserve.py`, and look for a config that meets the targets at 10 and 100 users on as few GPUs as you can.
@@ -19,7 +19,8 @@ CONFIG = {"batching": "continuous", "max_batch": 32, "prefix_cache": True,
 # ---- PART D/B: your decision, as numbers. The self-check recomputes your claimed cost from these.
 CHOICE = {
     "model_class": "hosted",                  # "8B", "32B", "70B" or "hosted"
-    "model_name": "Google Gemeni",                     # free text: which model, which version
+    # free text: which model, which version
+    "model_name": "Google Gemeni",
     # YOUR Week 11 harness pass rate for this model at full precision, e.g. 0.88
     "harness_pass_rate": None,
     # "laptop", "hosted_api", "gpu_cloud" or "hyperscaler"
