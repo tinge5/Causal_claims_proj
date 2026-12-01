@@ -5,17 +5,17 @@ Write each entry so that a teammate who has never seen the system can act at 2 a
 
 The first two entries are required. Failure 1 is "the cloud agent or an MCP server is unreachable" (recovery: the laptop containers). Failure 2 is "the model API is down or rate-limited" (the laptop containers use the same API, so they do not help; say what does). Failure 3 is your choice.
 
-## Failure 1: <fill: the cloud agent or an MCP server is unreachable>
-Detect: <fill: the metric, log line or alert that tells you>
-Act: <fill: the first thing to do>
-Roll back: <fill: how to return to the last good version, and how long it takes>
+## Failure 1: The  MCP server is unreachable
+Detect: In a simulated outage, the app crashed at startup without giving an answer. The terminal said "Error while closing MCP connections: unhandled errors in a TaskGroup", and the last line said  "asyncio.exceptions.CancelledError". This error alone does not prove that the MCP server is down. Check the internet connection, the PubMed settings, APIFY_TOKEN, and Apify's status. If instead the terminal says "No MCP servers configured", PubMed is not set up correctly. Check that APIFY_TOKEN is in the .env file, or that PubMed is set up in MCP_SERVERS_JSON.
+Act: Fix any connection or settings problem. Then, in the main project folder, with the packages from requirements.txt installed and the Gemini and Apify keys in .env, run: python server.py "Does smoking cause lung cancer?" It is fixed when the answer includes PubMed evidence and no PubMed warning. **We have not tested this recovery. If it still fails, there is no working PubMed backup. Laptop containers with a local PubMed server are planned, but have not been built or tested.**
+Roll back: If a settings change caused the problem, restore the last working settings. If a code change caused it, restore the last working version. Then rerun the command above and check for PubMed evidence with no PubMed warning. **Rollback time: not tested yet.** If Apify is down, there is no release to undo. Rerun the command once Apify is working again.
 
-## Failure 2: <fill: the model API is down or rate-limited>
-Detect: <fill>
-Act: <fill>
-Roll back: <fill>
+## Failure 2: The Gemini API is down or rate-limited
+Detect: The app stops without an answer and the last line says "agent.AgentError: Gemini request failed:" or says "agent.AgentError: Gemini request timed out." (after ~30 seconds). We simulated a lost connection by turning off Wi-Fi. The app stopped with "Gemini request failed: [Errno 8] nodename nor servname provided, or not known". That message means the computer could not look up Gemini's address, so check the internet connection first. For other errors, read the text after "failed:" and check the corresponding API key, rate limits, and Gemini's status. **We have not tested a Gemini outage, a rate limit, or the timeout message.** "Set GEMINI_API_KEY or GOOGLE_API_KEY" means the key is missing, not that Gemini is down.
+Act: Fix any connection or key problem. If we reached a short-term rate limit, wait for it to reset. Then, in the main project folder, with the packages from requirements.txt installed and the Gemini and Apify keys in .env, run: python server.py "Does smoking cause lung cancer?" It is fixed when the app gives an answer with no Gemini error. **We have not tested this recovery.** If Gemini is down or our daily limit is used up, there is no working backup. agent.py only supports Gemini, and the laptop copy would use Gemini too. **A second provider or local model is needed, but has not been built or tested. We do not know yet how its quality or speed would compare.**
+Roll back: If a settings change caused the problem, restore the last working settings. If a code change caused it, restore the last working version. Then rerun the command above and check that the app gives an answer with no Gemini error. **Rollback time: not tested yet.** If Gemini is down, there is no release to undo. Rerun the command once Gemini is working again.
 
-## Failure 3: <fill: name it>
-Detect: <fill>
-Act: <fill>
-Roll back: <fill>
+## Failure 3: A PubMed tool times out
+Detect: After 30 seconds, the terminal shows "MCP tool {tool_name} on pubmed timed out." (with the tool's name in place of {tool_name}). We tested the app's MCP client with a fake 40-second tool called slow_search. It returned "MCP tool slow_search on pubmed timed out." without crashing. **We did not test the real PubMed service or a full answer from Gemini.** According to the code, the error is sent to Gemini. If Gemini then gives an answer, the warning is added under "Evidence/tool limitations", and PubMed evidence may be missing.
+Act: Do not treat the answer as complete. Check the internet connection and Apify's status. Before retrying, check the PubMed server's documentation to make sure the tool only reads data. If you cannot confirm this, do not retry. If it is read-only, go to the main project folder with the packages from requirements.txt installed and the Gemini and Apify keys in .env. Run python server.py "your question" once, using the same question. It is fixed when the answer includes PubMed evidence and no PubMed warning. **We have not tested this recovery.** If it times out again, stop retrying and check the connection, settings, and Apify's status as described in Failure 1. **There is no working PubMed backup yet.**
+Roll back: If a settings change caused the problem, restore the last working settings. If a code change caused it, restore the last working version. If the tool is confirmed to be read-only, rerun the same question and check for PubMed evidence with no PubMed warning. **Rollback time: not tested yet.** If the PubMed service is slow, there is no release to undo. Return to normal use once a confirmed read-only request works without a timeout.
