@@ -41,7 +41,7 @@ What would make us switch: flash-lite below 9/10 after a change, or another mode
 Our plan for Week 14: We follow the recommended layout: thin laptop client, everything else in the cloud, the same containers on the laptop as backup.
 | Piece | Where it runs on demo day | Free host or tier we chose | Why (cost, setup time, demo-day risk, where data lives) |
 |---|---|---|---|
-| Agent loop | Cloud container (planned) | Azure Container Apps (Azure for Students) | Free grant, no card; same image runs on the laptop; warm up before the demo |
+| Agent loop | Cloud container (planned) | Azure Container Apps (Azure for Students)/Google Cloud Run | Free grant, no card; same image runs on the laptop; warm up before the demo |
 | MCP servers | Two cloud containers, one image (planned) | Same | Stateless and read-only; NHANES file ships in the image |
 | Model | Gemini API | Free tier, gemini-3.5-flash-lite | No GPU, minutes to set up; our data is public |
 | Laptop fallback | Same containers, Docker Compose | Local | Healthy in 12 s; same Gemini key, so it covers cloud failures only |
