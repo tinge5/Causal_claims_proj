@@ -12,57 +12,61 @@
 ## 2. Our project in one page
 - What the agent does, and for whom: The agent checks a causal health claim, such as "obesity causes type 2 diabetes," for students, health journalists, and early-stage researchers. It tests the claim on a real dataset with statistical tools that adjust for confounders, compares the result with published research from PubMed, and reports how strong the evidence is and whether it shows causation or only association, citing only what the tools returned.
 - Tools and MCP servers that exist today: Two MCP servers of our own, both stateless and read-only. The statistics server has five tools (list_datasets, describe_dataset, correlation, compare_groups, regression) over a CDC NHANES 2017-2018 file of 5,569 US adults. The PubMed server has two tools (search_pubmed, get_abstracts) on NCBI's free E-utilities API; it replaced the hosted Apify server, so the same container can run on a laptop as a fallback.
-- What works today, and what is still missing: As of 12/01, the whole pipeline runs on a laptop. Both MCP servers run in Docker and pass our smoke test (7 of 7 tools), and the agent answers end to end in a median of 7 seconds, with every number matching our tools and every PubMed ID a real paper. It passed 8 of 10 test questions, then 10 of 10 after two prompt fixes (same questions, so optimistic). Missing: a web address for the agent, the agent container, cloud deployment and a second model.
+- What works today, and what is still missing: As of 12/01, the whole pipeline runs on a laptop. Both MCP servers run in Docker and pass our smoke test (7 of 7 tools), and the agent answers end to end in a median of 7 seconds, with every number matching our tools and every PubMed ID a real paper. It passed 8 of 10 test questions, then 10 of 10 after two prompt fixes (same questions, so optimistic). On Dec 2: 6/10 with a forced tool order added to the agent (coffee and medication questions ran out of calls), 9/10 after we removed it. Missing: a web address for the agent, the agent container, cloud deployment and a second model.
 - Our biggest unknown: whether the model weighs evidence correctly. Its numbers always match the tools, but its verdicts can overreach. Asked whether smoking raises blood pressure, it first called the link causal from one Mendelian-randomization paper although its own adjusted systolic result was not significant (+1.1 mmHg, p = 0.08), then leaned on the one adjustment that was significant. After two prompt rules it called the evidence insufficient. Our first 10-question run still called two associations causal (a weak BMI–blood pressure correlation, r = 0.13, and lifestyle trials that combined diet with exercise); the rerun with our final prompt called both associations, but still named three papers without PubMed IDs, so we cannot yet confirm that every literature claim comes from a paper the agent read.
 
 Readiness status (self-reported, not scored; we will start from this table on Dec 3):
 | Piece | Status (not started / partly / working) | Where it runs today | Evidence (URL, screenshot name, or command) |
 |---|---|---|---|
-| Agent loop | working on the laptop (command line); not in the cloud yet | Laptop | `python server.py "Does obesity cause type 2 diabetes?"` answered correctly in 6.9 seconds; test set 8 of 10, then 10 of 10 after two prompt fixes (12/01) |
+| Agent loop | working on the laptop (command line); not in the cloud yet | Laptop | `python server.py "Does obesity cause type 2 diabetes?"` answered correctly in 6.9 seconds; test set 8 of 10, then 10 of 10 after two prompt fixes (12/01); 9/10 on the current agent (12/02) |
 | MCP servers | working on the laptop, not in cloud yet | Laptop, Docker: localhost:8001 (statistics), localhost:8002 (PubMed) | `docker compose ps` shows both healthy; `python mcp_servers/smoke_test.py` prints ALL PASSED (7 of 7) |
-| Model access (API or self-hosted) | working | Gemini API free tier, gemini-3.5-flash-lite | both demo questions answered on 12/01 |
+| Model access (API or self-hosted) | working | Gemini API, gemini-3.5-flash-lite | both demo questions answered on 12/01 |
 | Laptop fallback (same containers, same API) | partly: MCP server containers start with `docker compose up --build --wait`; agent container not yet | Laptop, Docker | `docker compose up --build --wait` to smoke test ALL PASSED in 12 s (12/01) |
 
 ## 3. Model decision
 Candidates (at least two; you may include a hosted model):
 | Candidate | Quality evidence: pass rate on our Week 11 harness (measured), or a published figure with its source | Valid tool calls (n of 20) | Fits? (users at 8k context) | Cost per 1,000 tasks | Licence / data boundary |
 |---|---|---|---|---|---|
-| <fill> | <fill> | <fill> | <fill> | <fill> | <fill> |
-| <fill> | <fill> | <fill> | <fill> | <fill> | <fill> |
+| gemini-3.5-flash-lite (our choice) | 9/10 on our 10-question test, Dec 2 | 57 of 57 | Hosted; free tier ~10/min, ~500/day | $8.37 ($0.30/$2.50 per M tokens); $0 on free tier | Google may use free-tier prompts; our data is public |
+| gemini-3.8-flash | 2/10, same test, Dec 2 (7 hit the 10-call limit) | 88 of 88 | Hosted | $16.42 ($0.75/$3.75); $0 on free tier | Same as above |
+| Qwen3 8B via Ollama (planned backup) | Not measured | Not measured | 1 user, ~8 GB at 4-bit (Free Stack Guide) | $0 (laptop) | Apache 2.0; data stays local |
 
-Quality after quantization or a smaller model: the toy simulator's quality numbers are a hypothetical sensitivity model, so report a real check instead, either a re-run of your harness on the quantized or smaller model, or a published comparison (name it and mark it external): <fill>
-Decision and why: <fill: which model, which gate decided it, what it costs you in quality or money>
-What would make us switch: <fill: one measurable trigger>
+Quality after quantization or a smaller model: the toy simulator's quality numbers are a hypothetical sensitivity model, so report a real check instead, either a re-run of your harness on the quantized or smaller model, or a published comparison (name it and mark it external): hosted models, so not testable directly. Smaller vs larger on the same test: flash-lite 9/10, 3.8-flash 2/10.
+
+Decision and why: gemini-3.5-flash-lite: 9/10 vs 2/10, median 7 s vs 45 s, $8.37 vs $16.42 per 1,000 tasks if paid. Trade-off: verdicts sometimes overreach (its one failure called diet-plus-exercise trials proof that exercise alone causes the effect); prompt rules limit this.
+
+What would make us switch: flash-lite below 9/10 after a change, or another model scoring higher on the same test. 3.8-flash lost 7 questions to the 10-call limit, so we retest it only if that limit changes.
 
 ## 4. Where each piece runs (hosting and model decision)
-Our plan for Week 14: your laptop is a thin client; the agent loop, the MCP servers and the model run in the cloud; the backup is the same containers on your laptop against the same API. If your plan differs, say how and why.
+Our plan for Week 14: We follow the recommended layout: thin laptop client, everything else in the cloud, the same containers on the laptop as backup.
 | Piece | Where it runs on demo day | Free host or tier we chose | Why (cost, setup time, demo-day risk, where data lives) |
 |---|---|---|---|
-| Agent loop | <fill> | <fill> | <fill> |
-| MCP servers | <fill> | <fill> | <fill> |
-| Model | <fill> | <fill> | <fill> |
-| Fallback on the laptop | <fill> | <fill> | <fill> |
+| Agent loop | Cloud container (planned) | Azure Container Apps (Azure for Students) | Free grant, no card; same image runs on the laptop; warm up before the demo |
+| MCP servers | Two cloud containers, one image (planned) | Same | Stateless and read-only; NHANES file ships in the image |
+| Model | Gemini API | Free tier, gemini-3.5-flash-lite | No GPU, minutes to set up; our data is public |
+| Laptop fallback | Same containers, Docker Compose | Local | Healthy in 12 s; same Gemini key, so it covers cloud failures only |
 
 Request budget for the free tiers we use (from the Free Stack Guide, section 4; read your own dashboards):
 | Limit that could stop us | Published cap (and where you read it) | Our need (calls per task x tasks x runs) | Days or runs of headroom |
 |---|---|---|---|
-| <fill> | <fill> | <fill> | <fill> |
-| <fill> | <fill> | <fill> | <fill> |
+| Gemini free tier, flash-lite | ~10/min, ~500/day (AI Studio rate-limit page, Dec 2, 2026) | 67 calls per 10-question run (measured); demo ~34 (5 questions) | ~7 runs/day; no full tests on demo day |
+| NCBI E-utilities | 3 requests/s without a key (NCBI docs, Dec 1, 2026) | ~3 per question | No daily cap; server spaces requests 0.34 s |
+| Azure Container Apps grant (planned) | 180,000 vCPU-s and 2M requests/month (Microsoft Learn, Dec 1, 2026) | ~4,200 vCPU-s/month (200 tasks x 7 s x 3 apps) | Over 40x |
 
-Capacity check: the pieces we chose fit our own demo load (model memory + KV cache, tokens per second, concurrent requests, free-tier caps; show the arithmetic): <fill>
-Cost per 1,000 tasks if we paid: <fill>. Break-even against a hosted API: <fill> tasks per month; we expect <fill>.
-Prices and limits came from <fill: pages and the date you looked>.
-Decision and why: <fill>
+Capacity check: the pieces we chose fit our own demo load (model memory + KV cache, tokens per second, concurrent requests, free-tier caps; show the arithmetic): the model is hosted, so memory and KV cache are Google's concern. One question = 6.7 model calls on average (max 10) in a median 7 s, so it fits the 10/min limit; we wait a minute between questions. Tools take 0.01–0.03 s (statistics) and 0.4–1.6 s (PubMed), so one small container per server is enough.
+Cost per 1,000 tasks if we paid: $8.37 (course 12-step task profile). Break-even against a hosted API: ~686,000 tasks/month (2 GPUs x $3.99/h x 720 h = $5,746); we expect ~200 ($0 on the free tier).
+Prices and limits came from AI Studio's pricing page (Dec 1; 3.8-flash Dec 2, 2026), AI Studio's rate-limit page (Dec 2), NCBI's E-utilities docs and Microsoft Learn's Container Apps billing page (Dec 1); the GPU price is from the course price sheet.
+Decision and why: hosted model plus containers. At ~200 tasks/month the API is far cheaper than a GPU, our data is public, and the same images run in the cloud and on the laptop.
 Two different failures, two different recoveries (the laptop copy uses the same API, so it covers only the first):
-- The cloud agent or an MCP server is unreachable: we switch to <fill: the laptop containers, one command, same API keys>, in about <fill> seconds.
-- The model API is down or rate-limited: we switch to <fill: a second provider, or a small open-weights model running locally, and what quality or speed we give up>, in about <fill> seconds.
+- The cloud agent or an MCP server is unreachable: we switch to laptop containers via `docker compose up --build --wait`, same .env, in about 12 seconds (measured on 12/01).
+- The model API is down or rate-limited: we switch to Qwen3 8B via Ollama (planned; not built or timed; lower quality). gemini-3.8-flash is not a usable fallback yet (2/10, 45 s median).
 
 ## 5. What we measured
 Final CONFIG: `{"batching": "continuous", "max_batch": 32, "prefix_cache": True, "weight_bits": 8, "kv_bits": 8, "replicas": 2}`. Why each setting: the starter default (static batching, batch 8, no prefix cache, 16-bit, 1 replica) missed every target. We added one setting at a time, then removed each from the final CONFIG:
 - Prefix cache (biggest lever): each 12-step task resends a growing prompt; without the cache both loads fail (100 users: TPOT 277 ms, 16 tasks).
 - Continuous batching and batch 32 fixed queueing at 100 users (static batching: TTFT 7.1 s; batch 8: 3.2 s).
 - Two replicas fixed the 100-user load (one replica: TTFT 2.87 s, 200 tasks; two: 0.596 s, 444 tasks).
-- 8-bit weights and KV speed up decoding, since each step reads all weights plus the KV cache. They are not required with two replicas (16-bit still passes) but add headroom, and they need a harness pass rate of at least 0.87.
+- 8-bit weights and KV speed up decoding, since each step reads all weights plus the KV cache. They are not required with two replicas (16-bit still passes) but add headroom, and they need a harness pass rate of at least 0.87 (ours 0.9).
 - Did not help alone: continuous batching with batch 8 and no cache raised 10-user TPOT from 7 to 132 ms, because each new request's full prefill stalls the others.
 
 | Users | p95 TTFT (steady) | Cold-start TTFT | p95 TPOT | Tasks completed | tokens/s | Meets targets? |
@@ -88,6 +92,8 @@ Where the runbook is and the three failures it covers: deploy/runbook.md covers 
    - 8–10 min: Failure drill: cloud outage, failover to laptop, recovery in under 2 minutes (Rebecca, Shannon)
    - 10–13 min: Results: accuracy, task time, and cost (Kyle, Shannon)
    - 13–15 min: Next steps and cloud status check (Ally)
+   - 15-18 min: Instructor questions (all)
+   - 18-20 min: Buffer; backup question if time allows (all)
 
 - The four questions it answers:
 
@@ -95,16 +101,16 @@ Where the runbook is and the three failures it covers: deploy/runbook.md covers 
 Verifies causal health claims using datasets and published research for students, journalists, and early-stage researchers. 
 
 2. What model and environment does it use?
-Uses gemini-3.5-flash-lite on the Gemini free tier. Agent and MCP servers run in Azure-hosted containers (planned), with identical laptop containers and a local Qwen3 8B model via Ollama as backups.
+gemini-3.5-flash-lite on the Gemini free tier (3.8-flash measured as the alternative). Agent and MCP servers on Azure (planned), with the same containers on the laptop as backup; Qwen3 8B via Ollama planned as the backup model.
 
 3. How fast and how much does it cost?
 Median response time: 7 seconds (range 1-11 seconds) on the laptop setup. Estimated cost: $8.37 per 1,000 tasks.
 
 4. How does it recover from failures?
-If the cloud agent fails, we switch to laptop containers. If the model API fails, we switch to the local backup model.
+If the cloud agent fails, we switch to laptop containers, one command (12 seconds). If the model API fails, we switch to the Qwen3 8B via Ollama (planned, not built).
 
 - The failure we will plant on purpose (for example: stop the cloud agent and switch to the laptop copy; or cut the model API and switch to the second model), and what the audience should see: 
-We intentionally stop the cloud agent during the demo. The phone request fails and `/health` becomes unavailable. We then launch the laptop deployment with `docker compose up`, rerun the same query at `localhost:8080`, and obtain the same tool trace and answer. We also rehearse switching to the local backup model.
+We stop the cloud agent, so the phone request fails. We run `docker compose up --build --wait` on the laptop and ask the same question with `python server.py`; the audience sees the same tool trace and answer. The laptop web page and the backup-model switch are planned.
 
 - Who presents which part: 
    - Ally: opening, example, wrap-up, runs the laptop
@@ -123,7 +129,7 @@ We intentionally stop the cloud agent during the demo. The phone request fails a
 Cold-start rehearsal: Dec 1, 2026 (12 s).
 
 - Local rehearsal log (required): 
-Starting from no running services, the system reached a healthy state in 12 seconds on December 1, 2026 using the procedure in `deploy/RUN.md`. On a clean laptop, both demo questions ran successfully. Initial testing revealed unsupported causal claims, incorrect citations, and LaTeX formatting issues. After adding prompt rules for citation fidelity, evidence weighting, plain-text output, weak-result reporting, variable availability checks, and PubMed IDs, performance improved from 8/10 to 10/10 test questions.
+Dec 1, 2026: from nothing running to healthy in 12 s with the one command in deploy/RUN.md; from that laptop copy, both demo questions answered in 6.9 s and 11.2 s. Prompt fixes (citations, evidence weighting, plain text) raised our test from 8/10 to 10/10. Dec 2 rerun on the current agent: 9/10 (flash-lite), 2/10 (3.8-flash).
 
 ## 8. Reflection
 Two sentences from each member, under your own name: one thing the numbers changed your mind about, and one thing you would do with another week.

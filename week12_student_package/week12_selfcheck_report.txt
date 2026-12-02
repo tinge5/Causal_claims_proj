@@ -1,6 +1,6 @@
 
-Week 12 deployment checkpoint self-check   2026-12-01 13:36
-Group: Causal Claims  (5 members): NOT SET - fill GROUP_NAME and 4 or 5 real names in GROUP
+Week 12 deployment checkpoint self-check   2026-12-02 12:57
+Group: Causal Claims  (5 members): Turner Inge (Agent Integration Lead); Shannon Kariuki (Cost and cloud lead); Kyle Nguyen (Model lead); Rebecca Jackson (Reliability lead); Ally Atkins (Demo and integration lead)
 --------------------------------------------------------------------------------------------
 [PASS] A1 kv_bytes_per_token                         4/4  128 KiB per token and its variants
 [PASS] A2 max_users                                  4/4  52 users at 8k on one 80 GB GPU
@@ -11,16 +11,15 @@ Group: Causal Claims  (5 members): NOT SET - fill GROUP_NAME and 4 or 5 real nam
 [PASS] B2 loadtest_results.json matches a fresh run  3/3  results file matches a fresh run
 [PASS] B3 targets met at 10 users                    4/4  p95 TTFT 0.035 s, TPOT 3 ms, 132 tasks done (cold start 0.128 s)
 [PASS] B4 targets met at 100 users                   5/5  p95 TTFT 0.596 s, TPOT 22 ms, 444 tasks done (cold start 0.128 s)
-[....] B5 quality bar after quantization             0/2  not yet (put your harness pass rate in CHOICE['harness_pass_rate'])
+[PASS] B5 quality bar after quantization             2/2  quality 0.890 >= 0.86
 [PASS] B6 fewest replicas that work                  2/2  2 replica(s); no smaller count works with your settings
-[....] B7 claimed cost matches your numbers          0/2  not yet (fill environment and claimed_cost_per_1k_tasks in CHOICE)
+[PASS] B7 claimed cost matches your numbers          2/2  claimed $8.37, recomputed $8.37
 [PASS] C1 idempotent orders (sequential retries)     6/6  20 orders, 20 charges, despite lost responses
 [PASS] C2 make_key                                   3/3  key built from run and step
-[FAIL] C3 deploy/RUN.md                              0/3  RUN.md needs a line 'Command: ...' with your real one-command start
+[PASS] C3 deploy/RUN.md                              3/3  one command, health, config
 [PASS] C4 deploy/runbook.md structure                3/3  three failures, each with detect, act, roll back
 --------------------------------------------------------------------------------------------
-COMPLETION CHECKLIST: 13/16 items
-AUTOGRADED POINTS: 48/55
-WARNING: GROUP is not set (4 or 5 real names and a group name); the TA cannot record your credit.
-REPORT.md: 1196 words, sections found: 1,2,3,4,5,6,7,8, unfilled placeholders: 99   <- replace every <fill> and TODO
+COMPLETION CHECKLIST: 16/16 items
+AUTOGRADED POINTS: 55/55
+REPORT.md: 2805 words, sections found: 1,2,3,4,5,6,7,8, unfilled placeholders: 8   <- replace every <fill> and TODO
 (Parts D, E and F (45 points) and the quality of your runbook are read by the TA against the rubric; they are not scored here.)

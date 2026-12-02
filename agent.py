@@ -66,14 +66,7 @@ class AgentError(RuntimeError):
 class CausalityAgent:
     """Run Gemini with the tools exposed by an initialized MCP manager."""
 
-    _REQUIRED_TOOL_STAGES = (
-        ("dataset discovery", ("list_datasets",)),
-        ("dataset description", ("describe_dataset",)),
-        ("dataset analysis", ("compare_groups", "correlation")),
-        ("confounder-adjusted analysis", ("regression",)),
-        ("PubMed search", ("search_pubmed",)),
-        ("PubMed abstract retrieval", ("get_abstracts",)),
-    )
+    _REQUIRED_TOOL_STAGES = ()  # forced tool order off; the prompt still asks for this order
 
     def __init__(
         self,

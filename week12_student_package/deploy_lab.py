@@ -22,7 +22,7 @@ CHOICE = {
     # free text: which model, which version
     "model_name": "Gemini 3.5 Flash-Lite (gemini-3.5-flash-lite) via the Gemini API",
     # YOUR Week 11 harness pass rate for this model at full precision, e.g. 0.88
-    "harness_pass_rate": 1.0,
+    "harness_pass_rate": 0.9,
     # "laptop", "hosted_api", "gpu_cloud" or "hyperscaler"
     "environment": "hosted_api",
     "fallback_environment": "laptop",         # a different one from the list above
