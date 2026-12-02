@@ -3,7 +3,7 @@
 ## 1. Team, roles and contributions
 | Member | Role | What I personally did (one line) |
 |---|---|---|
-| Shannon Kariuki | Cost and cloud lead | Deployed the agent and mcp servers to the cloud |
+| Shannon Kariuki | Cost and cloud lead | Deploying the agent and mcp servers to the cloud |
 | Kyle Nguyen | Model lead | Defining the statistical tool that LLMs can call, agent orchestration |
 | Turner Inge | Agent Integration Lead | Connecting the model, agent loop, MCP server, and application.  |
 | Rebecca Jackson | Reliability lead | Tested all three failures on the running system (MCP server down, Gemini errors, PubMed timeout) and wrote runbook.md from the results (found that the agent can claim causation with PubMed down); wrote reliability section in REPORT.md |
@@ -133,7 +133,7 @@ Dec 1, 2026: from nothing running to healthy in 12 s with the one command in dep
 
 ## 8. Reflection
 Two sentences from each member, under your own name: one thing the numbers changed your mind about, and one thing you would do with another week.
-- <fill name>: <fill>
+- Shannon Kariuki A result that surprised me was that the 8-bit configuration maintained a quality score of 0.890. Two replicas were needed to achieve the latency target. For next week, I will be deploying the agent and mcp servers to Google Cloud Run or Azure Container Apps and compare real-world latency and MCP tool perfomance.
 - Turner Inge: Our rerun scored Gemini 3.5 Flash-Lite 9/10 and Gemini 3.8 Flash 2/10, which changed my mind about assuming the newest model would be the most reliable; 3.8 also repeatedly returned 503 errors. With another week, I would automate a preflight and fallback test so we choose a model that’s both available and works reliably with our tools.
 - Kyle Nguyen: The task this week for CONFIG is pretty interesting since it is nearly impossible to use only 1 replica to pass the 10 and 100 users test, even when we adjust the precision to 4 bits. For the next week, I will add some more tests, such attritions, propensity score model for treatment assignments.
 - Rebecca Jackson: I initially expected outages and MCP errors to crash the agent, but in testing errors that didn't crash were still harmful: with PubMed down it still answered "supported, causal" without citing a paper, and a PubMed timeout exited as if nothing were wrong, so a reader who missed the limitation line could take it as a backed-up claim. With another week I would make the agent give "insufficient evidence" and a non-zero exit code whenever it read no papers, so a missing tool cannot look like a confident answer.
