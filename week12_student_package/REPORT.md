@@ -134,7 +134,7 @@ Dec 1, 2026: from nothing running to healthy in 12 s with the one command in dep
 ## 8. Reflection
 Two sentences from each member, under your own name: one thing the numbers changed your mind about, and one thing you would do with another week.
 - <fill name>: <fill>
-- <fill name>: <fill>
+- Turner Inge: Our rerun scored Gemini 3.5 Flash-Lite 9/10 and Gemini 3.8 Flash 2/10, which changed my mind about assuming the newest model would be the most reliable; 3.8 also repeatedly returned 503 errors. With another week, I would automate a preflight and fallback test so we choose a model that’s both available and works reliably with our tools.
 - Kyle Nguyen: The task this week for CONFIG is pretty interesting since it is nearly impossible to use only 1 replica to pass the 10 and 100 users test, even when we adjust the precision to 4 bits. For the next week, I will add some more tests, such attritions, propensity score model for treatment assignments.
 - Rebecca Jackson: I initially expected outages and MCP errors to crash the agent, but in testing errors that didn't crash were still harmful: with PubMed down it still answered "supported, causal" without citing a paper, and a PubMed timeout exited as if nothing were wrong, so a reader who missed the limitation line could take it as a backed-up claim. With another week I would make the agent give "insufficient evidence" and a non-zero exit code whenever it read no papers, so a missing tool cannot look like a confident answer.
 - Ally Atkins: I assumed a big dataset would make claims clear-cut, but smoking's effect on blood pressure flipped sign once we adjusted for age, sex and BMI. With another week I would add NHANES survey weights so our results describe US adults, not just our sample.
