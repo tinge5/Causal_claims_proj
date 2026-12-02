@@ -1,5 +1,5 @@
 
-Week 12 deployment checkpoint self-check   2026-12-02 12:57
+Week 12 deployment checkpoint self-check   2026-12-02 13:53
 Group: Causal Claims  (5 members): Turner Inge (Agent Integration Lead); Shannon Kariuki (Cost and cloud lead); Kyle Nguyen (Model lead); Rebecca Jackson (Reliability lead); Ally Atkins (Demo and integration lead)
 --------------------------------------------------------------------------------------------
 [PASS] A1 kv_bytes_per_token                         4/4  128 KiB per token and its variants
