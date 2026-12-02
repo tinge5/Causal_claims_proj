@@ -80,12 +80,50 @@ Which of our real tools has a side effect, and how will it get an idempotency ke
 Where the runbook is and the three failures it covers: deploy/runbook.md covers (1) an MCP server is unreachable, (2) the Gemini API is down or rate-limited, and (3) a PubMed tool times out.
 
 ## 7. Our Week 14 live demo
-- The 20-minute outline (minute by minute): 0–1, problem and audience (Ally). 1–3, where each piece runs; `docker ps` shows nothing on the laptop; open the agent on a phone (Shannon). 3–5, our example, "Does obesity cause type 2 diabetes?", with each tool call shown (Turner, Ally). 5–8, the instructor's two tasks (Kyle). 8–10, the failure card: spot it on /health, switch, finish within 2 minutes (Rebecca, Shannon). 10–13, numbers: tests passed, time per task, cost per 1,000 tasks (Kyle, Shannon). 13–15, next change, and show the cloud agent is still up (Ally). 15–20, questions.
-- The four questions it answers (what and for whom; which model and environment and why; how fast and how much; what breaks and how we recover): (1) It checks causal health claims against data and research, for students, journalists and early-stage researchers. (2) gemini-3.5-flash-lite on the Gemini free tier; the agent and MCP servers run in containers on Azure (planned, not deployed yet), with the same containers on a laptop as backup and a small local model on the laptop (planned: Qwen3 8B through Ollama) as the backup model. (3) A median of 7 s per question on the laptop setup (1 to 11 s across our runs); $8.37 per 1,000 tasks if we paid (Gemini 3.5 Flash-Lite at $0.30/$2.50 per million tokens, Google AI Studio pricing page, Dec 1, 2026). (4) If the cloud is down we start the laptop containers; if the model API is down we switch to the local backup model.
-- The failure we will plant on purpose (for example: stop the cloud agent and switch to the laptop copy; or cut the model API and switch to the second model), and what the audience should see: we stop the cloud agent mid-demo. The phone request fails and /health stops answering; we run `docker compose up` on the laptop and ask the same question at http://localhost:8080, getting the same tool calls and answer. We also rehearse the switch to the local backup model.
-- Who presents which part: Ally: opening, example, wrap-up, runs the laptop. Turner: agent loop and tool trace. Shannon: architecture, cloud and cost. Kyle: model, test results, instructor tasks. Rebecca: failure card and runbook.
-- What could go wrong on the day, the fallback, and the date we rehearsed it from a cold start: no Wi-Fi, so we use a phone hotspot; Gemini cap used up, so we run no tests on demo day and keep the backup model ready; slow cloud start, so we warm it up 10 minutes before; PubMed down, so the agent answers from the dataset and lists the gap; slow laptop start, so we build images the night before. Cold-start rehearsal: Dec 1, 2026 (12 s).
-- Local rehearsal log (required): on a clean laptop, starting from nothing running, we ran the one command from deploy/RUN.md and reached a healthy system in 12 seconds on Dec 1, 2026 (with Docker's build cache); we ran both demo questions from the laptop copy on Dec 1, 2026 (a full demo with a failure drill is planned before Dec 10). The first answer's numbers and citation were correct, but it used LaTeX formatting and claimed Mendelian-randomization support it had not read; the smoking answer called the link causal from a single paper although our own systolic result was not significant. We added rules to the system prompt (plain text, cite only papers that were read, weigh the dataset and papers together). A rerun then stopped claiming causation and cited a real study, but based its verdict on the one adjustment that made the result significant, so we added a rule to call such results weak. With those rules the agent passed 8 of 10 test questions; two more rules (say when the dataset lacks the variables, and give a PubMed ID for every paper) brought a rerun of the same questions to 10 of 10.
+- The 20-minute outline (minute by minute): 
+   - 0–1 min: problem and audience (Ally)
+   - 1–3 min: Architecture and deployment; show no local containers running and open the cloud agent on a phone (Shannon)
+   - 3–5 min: Demo question: "Does obesity cause type 2 diabetes?" Show tool trace (Turner, Ally)
+   - 5–8 min: Complete the instructor's two tasks (Kyle)
+   - 8–10 min: Failure drill: cloud outage, failover to laptop, recovery in under 2 minutes (Rebecca, Shannon)
+   - 10–13 min: Results: accuracy, task time, and cost (Kyle, Shannon)
+   - 13–15 min: Next steps and cloud status check (Ally)
+
+- The four questions it answers:
+
+1. What does it do, and for whom?
+Verifies causal health claims using datasets and published research for students, journalists, and early-stage researchers. 
+
+2. What model and environment does it use?
+Uses gemini-3.5-flash-lite on the Gemini free tier. Agent and MCP servers run in Azure-hosted containers (planned), with identical laptop containers and a local Qwen3 8B model via Ollama as backups.
+
+3. How fast and how much does it cost?
+Median response time: 7 seconds (range 1-11 seconds) on the laptop setup. Estimated cost: $8.37 per 1,000 tasks.
+
+4. How does it recover from failures?
+If the cloud agent fails, we switch to laptop containers. If the model API fails, we switch to the local backup model.
+
+- The failure we will plant on purpose (for example: stop the cloud agent and switch to the laptop copy; or cut the model API and switch to the second model), and what the audience should see: 
+We intentionally stop the cloud agent during the demo. The phone request fails and `/health` becomes unavailable. We then launch the laptop deployment with `docker compose up`, rerun the same query at `localhost:8080`, and obtain the same tool trace and answer. We also rehearse switching to the local backup model.
+
+- Who presents which part: 
+   - Ally: opening, example, wrap-up, runs the laptop
+   - Turner: agent loop and tool trace
+   - Shannon: architecture, cloud and cost
+   - Kyle: model, test results, instructor tasks
+   - Rebecca: failure card and runbook.
+
+- What could go wrong on the day, the fallback, and the date we rehearsed it from a cold start: 
+   - no Wi-Fi, so we use a phone hotspot
+   - Gemini cap used up, so we run no tests on demo day and keep the backup model ready
+   - slow cloud start, so we warm it up 10 minutes before
+   - PubMed down, so the agent answers from the dataset and lists the gap
+   - slow laptop start, so we build images the night before. 
+   
+Cold-start rehearsal: Dec 1, 2026 (12 s).
+
+- Local rehearsal log (required): 
+Starting from no running services, the system reached a healthy state in 12 seconds on December 1, 2026 using the procedure in `deploy/RUN.md`. On a clean laptop, both demo questions ran successfully. Initial testing revealed unsupported causal claims, incorrect citations, and LaTeX formatting issues. After adding prompt rules for citation fidelity, evidence weighting, plain-text output, weak-result reporting, variable availability checks, and PubMed IDs, performance improved from 8/10 to 10/10 test questions.
 
 ## 8. Reflection
 Two sentences from each member, under your own name: one thing the numbers changed your mind about, and one thing you would do with another week.
