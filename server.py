@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import os
 from pathlib import Path
 from typing import Any
 
@@ -13,23 +12,25 @@ from dotenv import load_dotenv
 from agent import CausalityAgent
 from mcp_client import MCPClientManager
 
-APIFY_PUBMED_MCP_URL = "https://mcp-servers--pubmed-mcp-server.apify.actor/mcp"
-
-
 def _build_mcp_server_configs() -> list[dict[str, Any]]:
     configs = [dict(config) for config in MCPClientManager.load_server_configs()]
-    token = os.getenv("APIFY_TOKEN")
+
+    local_statistics = {
+        "name": "statistics",
+        "transport": "streamable_http",
+        "url": "http://localhost:8001/mcp",
+    }
+    local_pubmed = {
+        "name": "pubmed",
+        "transport": "streamable_http",
+        "url": "http://localhost:8002/mcp",
+    }
+
+    if not configs:
+        configs.append(local_statistics)
     has_pubmed_config = any(config.get("name") == "pubmed" for config in configs)
-    if token and not has_pubmed_config:
-        configs.insert(
-            0,
-            {
-                "name": "pubmed",
-                "transport": "streamable_http",
-                "url": os.getenv("APIFY_PUBMED_MCP_URL", APIFY_PUBMED_MCP_URL),
-                "headers": {"Authorization": "Bearer " + token},
-            },
-        )
+    if not has_pubmed_config:
+        configs.insert(0, local_pubmed)
     return configs
 
 
@@ -38,7 +39,14 @@ async def run_question(question: str) -> str:
     manager = MCPClientManager(server_configs=_build_mcp_server_configs())
     agent: CausalityAgent | None = None
     try:
-        await manager.connect()
+        print("Connecting to MCP servers...", flush=True)
+        connected_servers = await manager.connect()
+        print(
+            "MCP servers connected: {0}".format(
+                ", ".join(connected_servers) if connected_servers else "none"
+            ),
+            flush=True,
+        )
         agent = CausalityAgent(manager)
         return await agent.run_agent(question)
     finally:
