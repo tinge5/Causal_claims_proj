@@ -6,7 +6,7 @@
 | Shannon Kariuki | Cost and cloud lead | Deployed the agent and mcp servers to the cloud |
 | Kyle Nguyen | Model lead | Defining the statistical tool that LLMs can call, agent orchestration |
 | Turner Inge | Agent Integration Lead | Connecting the model, agent loop, MCP server, and application.  |
-| Rebecca Jackson | Reliability lead | Completed runbook.md documenting 'Detect, Act, Roll back' for 3 failures  |
+| Rebecca Jackson | Reliability lead | Tested all three failures on the running system (MCP server down, Gemini errors, PubMed timeout) and wrote runbook.md from the results (found that the agent can claim causation with PubMed down); wrote reliability section in REPORT.md |
 | Ally Atkins | Demo and integration lead | Set up and tested the statistics and PubMed MCP servers and the NHANES dataset they analyze; wrote RUN.md, and planned the Week 14 demo |
 
 ## 2. Our project in one page
@@ -79,7 +79,7 @@ What a cold start costs us (first request after a restart, a scale-up or a cache
 What the toy model leaves out that would matter for our real system: we call a hosted API, so batching, caching and quantization are the provider's choices. The toy also leaves out API latency and rate limits (the free-tier daily cap is our real limit), a variable number of steps per task, real tool time (PubMed calls took 0.4 to 1.5 s and once returned a 429 that our retry handled), container cold starts, and answer quality.
 
 ## 6. Reliability
-Which of our real tools has a side effect, and how will it get an idempotency key? None. All seven tools only read data (statistics on a CSV inside the container, and PubMed searches), so retrying is safe and no key is needed; the PubMed server already retries busy (429), server-error and connection failures, up to 3 tries. However, when search_pubmed timed out in our test, the model called it 3 more times at 30 s each (about 90 s and 2 extra Gemini calls), and every rerun of a question uses about 7 of our roughly 500 daily Gemini calls, so the runbook allows one rerun. Gemini calls themselves are not retried: one error ends the run. If we add a tool that writes, such as saving a report, its key will come from make_key(run_id, step), with one run per question and the step being the loop round.
+Which of our real tools has a side effect, and how will it get an idempotency key? None. All seven tools only read data (statistics on a CSV inside the container, and PubMed searches), so retrying is safe and no key is needed; the PubMed server already retries busy (429), server-error and connection failures, up to 3 tries. However, when search_pubmed timed out in our test, the model called it 3 times in total at 30 s each (about 90 s and 2 extra Gemini calls), and every rerun of a question uses about 7 of our roughly 500 daily Gemini calls, so the runbook allows one rerun. Gemini calls themselves are not retried: one error ends the run. If we add a tool that writes, such as saving a report, its key will come from make_key(run_id, step), with one run per question and the step being the loop round.
 
 Where the runbook is and the three failures it covers: deploy/runbook.md covers (1) an MCP server is unreachable, (2) the Gemini API is down or rate-limited, and (3) a PubMed tool times out. We tested each on Dec 2, 2026: stopping the PubMed container (recovered in 7 s with `docker compose up --wait`), no internet, a bad API key and a wrong model name (each gives a distinct error and exit code 1), and pausing the PubMed container mid-run (30 s timeouts, recovered with a passing smoke test). Not tested: a real Gemini rate limit or outage, and the 120 s Gemini timeout. The main finding is that tool failures do not crash the agent but are easy to miss: with PubMed down, it still answered "supported, causal" without citing a paper, and a PubMed timeout exits with code 0, so the only sign is the "Evidence/tool limitations" line at the end.
 
@@ -136,5 +136,5 @@ Two sentences from each member, under your own name: one thing the numbers chang
 - <fill name>: <fill>
 - <fill name>: <fill>
 - <fill name>: <fill>
-- <fill name>: <fill>
+- Rebecca Jackson: I initially expected outages and MCP errors to crash the agent, but in testing errors that didn't crash were still harmful: with PubMed down it still answered "supported, causal" without citing a paper, and a PubMed timeout exited as if nothing were wrong, so a reader who missed the limitation line could take it as a backed-up claim. With another week I would make the agent give "insufficient evidence" and a non-zero exit code whenever it read no papers, so a missing tool cannot look like a confident answer.
 - Ally Atkins: I assumed a big dataset would make claims clear-cut, but smoking's effect on blood pressure flipped sign once we adjusted for age, sex and BMI. With another week I would add NHANES survey weights so our results describe US adults, not just our sample.
