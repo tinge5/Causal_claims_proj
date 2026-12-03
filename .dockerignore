@@ -1,0 +1,7 @@
+# Keeps the build upload small and keeps secrets out of images.
+.env
+.venv/
+.git/
+__pycache__/
+mcp_servers/data/raw/
+week12_student_package/

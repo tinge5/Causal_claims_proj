@@ -34,7 +34,7 @@ def _build_mcp_server_configs() -> list[dict[str, Any]]:
     return configs
 
 
-async def run_question(question: str) -> str:
+async def run_question(question: str, backup: bool = False) -> str:
     load_dotenv(dotenv_path=Path(__file__).resolve().parent / ".env")
     manager = MCPClientManager(server_configs=_build_mcp_server_configs())
     agent: CausalityAgent | None = None
@@ -47,7 +47,7 @@ async def run_question(question: str) -> str:
             ),
             flush=True,
         )
-        agent = CausalityAgent(manager)
+        agent = CausalityAgent(manager, backup=backup)
         return await agent.run_agent(question)
     finally:
         try:
@@ -60,7 +60,13 @@ async def run_question(question: str) -> str:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Evaluate a causal claim with Gemini and MCP tools.")
     parser.add_argument("question", help="The causal research question to evaluate")
-    print(asyncio.run(run_question(parser.parse_args().question)))
+    parser.add_argument(
+        "--backup",
+        action="store_true",
+        help="use the backup model (BACKUP_MODEL through Ollama) instead of Gemini",
+    )
+    args = parser.parse_args()
+    print(asyncio.run(run_question(args.question, backup=args.backup)))
 
 
 if __name__ == "__main__":

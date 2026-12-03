@@ -1,5 +1,5 @@
-# The two MCP services for the repo-root compose.yaml. Shannon/Turner add the `agent` service
-# (sketched at the bottom) once main.py serves the web app.
+# The whole system on one laptop: both MCP servers and the agent's web app.
+# Start:  docker compose up --build --wait      Health:  curl -s localhost:8080/health
 services:
   stats-mcp:
     build: ./mcp_servers
@@ -27,12 +27,21 @@ services:
       timeout: 3s
       retries: 12
 
-#  agent:
-#    build: .
-#    env_file: .env
-#    environment:
-#      MCP_SERVERS_JSON: '[{"name":"statistics","transport":"streamable_http","url":"http://stats-mcp:8001/mcp"},{"name":"pubmed","transport":"streamable_http","url":"http://pubmed-mcp:8002/mcp"}]'
-#    depends_on:
-#      stats-mcp: {condition: service_healthy}
-#      pubmed-mcp: {condition: service_healthy}
-#    ports: ["8080:8080"]
+  agent:
+    build: .
+    env_file: .env
+    environment:
+      # Inside compose the agent reaches the tool servers by service name (overrides the localhost value in .env).
+      MCP_SERVERS_JSON: '[{"name":"statistics","transport":"streamable_http","url":"http://stats-mcp:8001/mcp"},{"name":"pubmed","transport":"streamable_http","url":"http://pubmed-mcp:8002/mcp"}]'
+      # The backup model runs in the Ollama app on the laptop itself, outside Docker.
+      OLLAMA_URL: http://host.docker.internal:11434
+      PORT: "8080"
+    ports: ["8080:8080"]
+    depends_on:
+      stats-mcp: {condition: service_healthy}
+      pubmed-mcp: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/health?quick=1')"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
