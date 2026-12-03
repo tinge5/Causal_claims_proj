@@ -58,6 +58,15 @@ If the dataset has no columns for the claim, say so plainly.
 Put the PubMed ID in parentheses right after every paper you mention.
 """
 
+# Added for the backup model only: in testing (Dec 3), Qwen3 8B often read abstracts but cited
+# no PubMed IDs, so the citation rule is restated as a final check.
+BACKUP_REMINDERS = """
+Before you write your final answer, check this rule: right after every paper you
+mention, write its PubMed ID in parentheses, for example (PMID 12345678), copied
+from the "pmid" field of a get_abstracts result. Do not write "studies show" or
+"meta-analyses show" without naming a paper you read and its PubMed ID.
+"""
+
 
 class AgentError(RuntimeError):
     """Raised when agent configuration or operation is invalid."""
@@ -77,6 +86,7 @@ class CausalityAgent:
         max_iterations: int = 10,
         tool_timeout: float = 120.0,
         model_client: Any = None,
+        backup: bool = False,
     ) -> None:
         if max_iterations < 1:
             raise ValueError("max_iterations must be at least 1")
@@ -84,7 +94,12 @@ class CausalityAgent:
             raise ValueError("tool_timeout must be greater than zero")
 
         self.mcp_manager = mcp_manager
-        self.model = model or os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
+        # backup=True runs the same tool loop on a local model through Ollama, for when Gemini is down.
+        self.backup = backup
+        if backup:
+            self.model = model or os.getenv("BACKUP_MODEL") or "qwen3:8b"
+        else:
+            self.model = model or os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
         self.api_key = api_key or os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
         self.max_iterations = max_iterations
         self.tool_timeout = tool_timeout
@@ -95,6 +110,8 @@ class CausalityAgent:
         """Return Gemini's final answer, or an explicit iteration-limit notice."""
         if not isinstance(question, str) or not question.strip():
             raise ValueError("question must be a non-empty string")
+        if self.backup:
+            return await self._run_backup(question.strip())
 
         client = self._get_model_client()
         types = self._gemini_types()
@@ -242,6 +259,125 @@ class CausalityAgent:
                 return self._iteration_limit(collected_tool_results, failures)
 
         return self._append_failure_notice("The agent stopped without a final response.", failures)
+
+    async def _run_backup(self, question: str) -> str:
+        """Same tool loop on a local model served by Ollama (native /api/chat, thinking off)."""
+        import httpx
+
+        base_url = os.getenv("OLLAMA_URL", "http://localhost:11434").rstrip("/")
+        num_ctx = int(os.getenv("BACKUP_NUM_CTX", "16384"))
+        tools = [
+            {
+                "type": "function",
+                "function": {
+                    "name": tool["name"],
+                    "description": tool["description"],
+                    "parameters": tool["input_schema"],
+                },
+            }
+            for tool in self.mcp_manager.get_available_tools()
+        ]
+        messages: list[dict[str, Any]] = [
+            {"role": "system", "content": SYSTEM_INSTRUCTIONS + BACKUP_REMINDERS},
+            {"role": "user", "content": question},
+        ]
+        failures = list(self.mcp_manager.connection_failures)
+        collected_tool_results: list[dict[str, Any]] = []
+        asked_again = False
+
+        async with httpx.AsyncClient(timeout=self.tool_timeout) as http:
+            for iteration in range(self.max_iterations):
+                print(
+                    "Waiting for backup model {0} ({1}/{2})...".format(
+                        self.model, iteration + 1, self.max_iterations
+                    ),
+                    flush=True,
+                )
+                payload: dict[str, Any] = {
+                    "model": self.model,
+                    "messages": messages,
+                    "stream": False,
+                    "think": False,  # thinking makes each step several times slower
+                    "keep_alive": "30m",
+                    "options": {"num_ctx": num_ctx},  # Ollama's default 4096 is too small for abstracts
+                }
+                if tools:
+                    payload["tools"] = tools
+                try:
+                    response = await http.post(base_url + "/api/chat", json=payload)
+                except httpx.TimeoutException as exc:
+                    raise AgentError("Backup model request timed out.") from exc
+                except httpx.HTTPError as exc:
+                    raise AgentError(
+                        "Backup model request failed: cannot reach Ollama at {0} ({1}). "
+                        "Is the Ollama app running?".format(base_url, exc.__class__.__name__)
+                    ) from None
+                if response.status_code >= 400:
+                    try:
+                        detail = response.json().get("error", response.text)
+                    except ValueError:
+                        detail = response.text
+                    raise AgentError(
+                        "Backup model request failed: {0}".format(str(detail)[:300])
+                    )
+                message = response.json().get("message") or {}
+                print("Backup model response received.", flush=True)
+
+                tool_calls = message.get("tool_calls") or []
+                if not tool_calls:
+                    text = self._strip_thinking(message.get("content") or "")
+                    if not text and not asked_again:
+                        # Small local models sometimes return an empty reply; ask once more.
+                        asked_again = True
+                        print("Backup model returned an empty reply; asking again.", flush=True)
+                        continue
+                    return self._append_failure_notice(
+                        text or "The backup model returned no final text.", failures
+                    )
+
+                messages.append(
+                    {
+                        "role": "assistant",
+                        "content": message.get("content") or "",
+                        "tool_calls": tool_calls,
+                    }
+                )
+                for call in tool_calls:
+                    function = self._get(call, "function", {}) or {}
+                    name = self._get(function, "name")
+                    print("Calling MCP tool: {0}".format(name), flush=True)
+                    result, failed = await self.mcp_manager.call_tool(
+                        name, self._get(function, "arguments")
+                    )
+                    print(
+                        "MCP tool {0}: {1}".format("failed" if failed else "finished", name),
+                        flush=True,
+                    )
+                    if failed:
+                        failures.append(failed)
+                    collected_tool_results.append({"tool": name, "result": result})
+                    messages.append(
+                        {
+                            "role": "tool",
+                            "tool_name": name if isinstance(name, str) else "unknown_tool",
+                            "content": self._tool_result_text(result),
+                        }
+                    )
+
+        return self._iteration_limit(collected_tool_results, failures)
+
+    @classmethod
+    def _tool_result_text(cls, result: Any) -> str:
+        """The tool's structured result if it has one (shorter than the full MCP envelope)."""
+        structured = cls._get(result, "structuredContent")
+        return cls._json_for_display(structured if structured is not None else result)
+
+    @staticmethod
+    def _strip_thinking(text: str) -> str:
+        """Drop any reasoning a model printed before its answer (Qwen3 ends it with </think>)."""
+        if "</think>" in text:
+            text = text.rsplit("</think>", 1)[1]
+        return text.strip()
 
     @classmethod
     def _tools_for_stage(

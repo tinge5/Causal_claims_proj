@@ -33,6 +33,8 @@ services:
     environment:
       # Inside compose the agent reaches the tool servers by service name (overrides the localhost value in .env).
       MCP_SERVERS_JSON: '[{"name":"statistics","transport":"streamable_http","url":"http://stats-mcp:8001/mcp"},{"name":"pubmed","transport":"streamable_http","url":"http://pubmed-mcp:8002/mcp"}]'
+      # The backup model runs in the Ollama app on the laptop itself, outside Docker.
+      OLLAMA_URL: http://host.docker.internal:11434
       PORT: "8080"
     ports: ["8080:8080"]
     depends_on:

@@ -2,16 +2,19 @@
 
 Routes:
   GET  /        phone-friendly page: ask a question, see the answer and every tool the agent called
-  POST /ask     {"question": "...", "code": "..."} -> answer, tool calls with their results, timing
+  POST /ask     {"question": "...", "code": "...", "backup": false} -> answer, tool calls with their results, timing
   GET  /tools   the tools each connected MCP server offers
   GET  /health  agent status, model name, and whether each MCP server answers (add ?quick=1 to skip that check)
 
 Run locally (with the MCP servers up and settings in .env):
     uvicorn main:app --host 0.0.0.0 --port 8080
 If DEMO_TOKEN is set, /ask requires it as "code" (the page has a field for it), which protects the Gemini quota.
+If BACKUP_MODEL is set (the laptop copy), the page offers a "Backup model" choice that runs the same
+agent on that model through Ollama; leave it unset in the cloud, where there is no Ollama.
 """
 from __future__ import annotations
 
+import html
 import json
 import os
 import secrets
@@ -59,8 +62,25 @@ class TracingMCPClientManager(MCPClientManager):
         return result, failure
 
 
-def _model_name() -> str:
-    return os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+def _model_name(backup: bool = False) -> str:
+    if backup:
+        return os.getenv("BACKUP_MODEL") or "qwen3:8b"
+    return os.getenv("GEMINI_MODEL", "gemini-3.8-flash")  # same default as agent.py
+
+
+async def _backup_status() -> str:
+    """Whether Ollama answers and has the backup model: up, not pulled, or DOWN."""
+    import httpx
+
+    base_url = os.getenv("OLLAMA_URL", "http://localhost:11434").rstrip("/")
+    try:
+        async with httpx.AsyncClient(timeout=3) as http:
+            tags = (await http.get(base_url + "/api/tags")).json()
+    except Exception:
+        return "DOWN"
+    names = {m.get("name") for m in tags.get("models", [])} | {m.get("model") for m in tags.get("models", [])}
+    wanted = _model_name(backup=True)
+    return "up" if wanted in names or f"{wanted}:latest" in names else "not pulled"
 
 
 async def ask(request: Request) -> JSONResponse:
@@ -74,6 +94,10 @@ async def ask(request: Request) -> JSONResponse:
     required = os.getenv("DEMO_TOKEN")
     if required and not secrets.compare_digest(str(body.get("code", "")), required):
         return JSONResponse({"error": "Wrong or missing access code."}, status_code=401)
+    use_backup = body.get("backup") is True
+    if use_backup and not os.getenv("BACKUP_MODEL"):
+        return JSONResponse({"error": "This copy has no backup model (BACKUP_MODEL is not set). "
+                                      "Use the laptop copy for the backup model."}, status_code=400)
 
     manager = TracingMCPClientManager(server_configs=_build_mcp_server_configs())
     agent: CausalityAgent | None = None
@@ -81,10 +105,11 @@ async def ask(request: Request) -> JSONResponse:
     start = time.perf_counter()
     try:
         await manager.connect()
-        agent = CausalityAgent(manager)
+        agent = CausalityAgent(manager, backup=use_backup)
         answer = await agent.run_agent(question)
-    except AgentError as exc:  # the model API failed: the signal for the "model off" card
-        error, status = f"Model API problem: {exc}", 502
+    except AgentError as exc:  # the model failed: the signal for the "model off" card
+        label = "Backup model problem" if use_backup else "Model API problem"
+        error, status = f"{label}: {exc}", 502
     except Exception as exc:
         error, status = f"Server error ({exc.__class__.__name__}).", 500
     finally:
@@ -97,7 +122,7 @@ async def ask(request: Request) -> JSONResponse:
         "question": question,
         "answer": answer,
         "error": error,
-        "model": _model_name(),
+        "model": _model_name(backup=use_backup),
         "tool_calls": manager.trace,
         "mcp_problems": list(manager.connection_failures),
         "seconds": round(time.perf_counter() - start, 1),
@@ -124,8 +149,12 @@ async def health(request: Request) -> JSONResponse:
         "model": _model_name(),
         "gemini_key_set": bool(os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")),
     }
+    if os.getenv("BACKUP_MODEL"):
+        info["backup_model"] = _model_name(backup=True)
     if request.query_params.get("quick"):
         return JSONResponse(info)
+    if os.getenv("BACKUP_MODEL"):
+        info["backup_model_status"] = await _backup_status()
     configs = _build_mcp_server_configs()
     manager = MCPClientManager(server_configs=configs, connection_timeout=5)
     try:
@@ -159,6 +188,7 @@ PAGE = """<!doctype html>
 <form id="f">
  <textarea id="q" maxlength="500" placeholder="Does obesity cause type 2 diabetes?" required></textarea>
  <input id="code" type="password" placeholder="Access code (if required)" autocomplete="off" style="margin-top:8px">
+<!--MODEL_PICKER-->
  <button id="go" type="submit">Ask</button>
 </form>
 <div id="out"></div>
@@ -169,7 +199,8 @@ document.getElementById("f").addEventListener("submit", async (ev) => {
   ev.preventDefault(); go.disabled = true; go.textContent = "Working..."; out.replaceChildren();
   try {
     const r = await fetch("/ask", {method: "POST", headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({question: document.getElementById("q").value, code: document.getElementById("code").value})});
+      body: JSON.stringify({question: document.getElementById("q").value, code: document.getElementById("code").value,
+        backup: (document.getElementById("m") || {}).value === "backup"})});
     const d = await r.json(); const card = el("div", "card");
     if (d.error) card.append(el("p", "err", d.error));
     if (d.answer) card.append(el("div", "answer", d.answer));
@@ -194,7 +225,15 @@ document.getElementById("f").addEventListener("submit", async (ev) => {
 
 
 async def home(request: Request) -> HTMLResponse:
-    return HTMLResponse(PAGE)
+    picker = ""
+    if os.getenv("BACKUP_MODEL"):  # only the laptop copy has a backup model
+        picker = (
+            ' <select id="m" style="font:inherit;width:100%;padding:10px;margin-top:8px;border-radius:8px">'
+            f'<option value="main">Main model: {html.escape(_model_name())}</option>'
+            f'<option value="backup">Backup model: {html.escape(_model_name(backup=True))} (on this laptop)</option>'
+            "</select>"
+        )
+    return HTMLResponse(PAGE.replace("<!--MODEL_PICKER-->", picker))
 
 
 app = Starlette(routes=[
