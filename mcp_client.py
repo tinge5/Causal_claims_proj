@@ -11,6 +11,8 @@ from contextlib import AsyncExitStack
 from dataclasses import dataclass
 from typing import Any, Mapping, Sequence
 
+import guardrails
+
 
 logger = logging.getLogger(__name__)
 
@@ -295,6 +297,14 @@ class MCPClientManager:
             error = "Rejected invalid arguments for MCP tool {0}: {1}".format(name, exc)
             logger.warning("%s", error)
             return {"error": error}, error
+        # Guardrail: nothing secret or personal leaves the app in a tool call (search_pubmed goes to NCBI).
+        verdict = guardrails.check_tool_arguments(parsed_arguments)
+        if verdict.blocked:
+            error = "Blocked by guardrails: MCP tool {0} call rejected because its {1}.".format(
+                name, verdict.reason
+            )
+            logger.warning("Guardrail blocked MCP tool %s: %s", name, verdict.category)
+            return {"error": error}, error
 
         logger.info("Executing MCP tool %s on server %s", name, route.server_name)
         try:
@@ -303,6 +313,9 @@ class MCPClientManager:
                 timeout=self.tool_timeout,
             )
             normalized = self._normalize_result(result)
+            # Guardrail: tool results (abstracts above all) are cleaned of secrets, personal data
+            # and instruction-like text before the model reads them.
+            normalized = guardrails.sanitize_tool_result(normalized)
             if normalized.get("isError"):
                 message = "MCP tool {0} on {1} reported an error.".format(name, route.server_name)
                 logger.warning("%s", message)

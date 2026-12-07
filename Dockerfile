@@ -6,7 +6,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 # Copy only the agent's code, so .env (secrets) never ends up inside the image.
-COPY agent.py mcp_client.py server.py main.py ./
+COPY agent.py guardrails.py mcp_client.py server.py main.py ./
 ENV PYTHONUNBUFFERED=1 PORT=8080
 EXPOSE 8080
 CMD ["sh", "-c", "exec uvicorn main:app --host 0.0.0.0 --port ${PORT}"]
