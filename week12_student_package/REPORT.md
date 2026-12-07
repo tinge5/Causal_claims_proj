@@ -87,13 +87,13 @@ Where the runbook is and the three failures it covers: deploy/runbook.md covers 
 - The 20-minute outline (minute by minute): 
    - 0–1 min: problem and audience (Ally)
    - 1–3 min: Architecture and deployment; show no local containers running and open the cloud agent on a phone (Shannon)
-   - 3–5 min: Demo question: "Does obesity cause type 2 diabetes?" Show tool trace (Turner, Ally)
+   - 3–5 min: Two demo questions, 60 s apart (Gemini free tier): "Is higher BMI linked to higher systolic blood pressure?" (our estimate next to a paper's) and "Does vigorous exercise lower the risk of diabetes?" (adjusting weakens the effect by about 45%). Show tool trace (Turner, Ally)
    - 5–8 min: Complete the instructor's two tasks (Kyle)
    - 8–10 min: Failure drill: cloud outage, failover to laptop, recovery in under 2 minutes (Rebecca, Shannon)
    - 10–13 min: Results: accuracy, task time, and cost (Kyle, Shannon)
    - 13–15 min: Next steps and cloud status check (Ally)
    - 15-18 min: Instructor questions (all)
-   - 18-20 min: Buffer; backup question if time allows (all)
+   - 18-20 min: Buffer; backup question "Does smoking raise blood pressure?" if time allows (all)
 
 - The four questions it answers:
 

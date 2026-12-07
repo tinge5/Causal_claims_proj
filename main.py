@@ -67,6 +67,31 @@ class TracingMCPClientManager(MCPClientManager):
 
 COLUMN_ARGS = ("exposure", "group", "x", "outcome", "y")
 STATS_TESTS = ("compare_groups", "correlation", "regression")
+# Words a PubMed query may use for each NHANES column, so the trace can show which part of the
+# query stands for which tested variable. Longest first, so "body mass index" wins over "bmi".
+SEARCH_TERMS = {
+    "age": ("age",),
+    "sex": ("sex", "gender"),
+    "education": ("educational status", "education", "educational"),
+    "income_poverty_ratio": ("socioeconomic", "poverty", "income"),
+    "bmi": ("body mass index", "obesity", "bmi"),
+    "obese": ("obesity", "obese", "body mass index"),
+    "systolic_bp": ("systolic blood pressure", "blood pressure", "hypertension", "systolic"),
+    "diastolic_bp": ("diastolic blood pressure", "blood pressure", "hypertension", "diastolic"),
+    "ever_smoker": ("tobacco smoking", "smoking", "smokers", "smoker", "tobacco", "cigarette"),
+    "current_smoker": ("tobacco smoking", "smoking", "smokers", "smoker", "tobacco", "cigarette"),
+    "diabetes": ("diabetes mellitus, type 2", "type 2 diabetes", "diabetes"),
+    "vigorous_activity": ("physical exertion", "physical activity", "exercise", "vigorous"),
+}
+
+
+def _query_term(column: str, query: str) -> str | None:
+    """The words in a PubMed query that stand for a dataset column, as written in the query."""
+    for word in SEARCH_TERMS.get(column, (column.replace("_", " "),)):
+        found = re.search(rf"\b{re.escape(word)}\b", query, re.IGNORECASE)
+        if found:
+            return found.group(0)
+    return None
 
 
 def link_inputs(trace: list[dict[str, Any]], full_results: list[str]) -> None:
@@ -118,9 +143,13 @@ def link_inputs(trace: list[dict[str, Any]], full_results: list[str]) -> None:
                 text += f" (covariates also named in those abstracts: {', '.join(named)})"
             links.append((papers, text))
 
-        if tool == "search_pubmed" and last_test is not None:
+        query = args.get("query")
+        if tool == "search_pubmed" and last_test is not None and isinstance(query, str):
             j, exposure, outcome = last_test
-            links.append((j, f"same exposure → outcome as step {j + 1} {trace[j].get('tool')}: {exposure} → {outcome}"))
+            matched = [(c, w) for c in (exposure, outcome) if (w := _query_term(c, query))]
+            if matched:
+                shown = ", ".join(f'{c} as "{w}"' for c, w in matched)
+                links.append((j, f"searches for the variables tested in step {j + 1} {trace[j].get('tool')}: {shown}"))
 
         if tool == "get_abstracts":
             pmids = [str(p) for p in args.get("pmids") or []]
