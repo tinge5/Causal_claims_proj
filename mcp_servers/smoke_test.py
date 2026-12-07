@@ -39,6 +39,10 @@ async def main() -> int:
             ("compare_groups", {"dataset": DATASET, "outcome": "diabetes", "group": "obese"}),
             ("regression", {"dataset": DATASET, "outcome": "systolic_bp", "exposure": "current_smoker",
                             "covariates": ["age", "sex", "bmi"]}),
+            ("assignment_ratio", {"dataset": DATASET, "treatment": "obese", "covariates": ["age", "sex", "education"]}),
+            ("categorical_balance", {"dataset": DATASET, "treatment": "obese", "covariates": ["sex", "education", "ever_smoker"]}),
+            ("propensity_score", {"dataset": DATASET, "treatment": "obese", "outcome": "diabetes",
+                                  "covariates": ["age", "sex", "education", "income_poverty_ratio"]}),
             ("search_pubmed", {"query": "obesity type 2 diabetes", "max_results": 3, "study_types": ["Meta-Analysis"]}),
         ]
         pmids: list[str] = []

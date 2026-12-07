@@ -8,6 +8,8 @@ Routes:
 
 Run locally (with the MCP servers up and settings in .env):
     uvicorn main:app --host 0.0.0.0 --port 8080
+Guardrails (guardrails.py) refuse harmful or data-leaking questions, censor secrets and personal data
+in every response, and limit each client to ASK_RATE_LIMIT questions a minute (default 10; 0 turns it off).
 If DEMO_TOKEN is set, /ask requires it as "code" (the page has a field for it), which protects the Gemini quota.
 If BACKUP_MODEL is set (the laptop copy), the page offers a "Backup model" choice that runs the same
 agent on that model through Ollama; leave it unset in the cloud, where there is no Ollama.
@@ -29,6 +31,7 @@ from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse
 from starlette.routing import Route
 
+import guardrails
 from agent import AgentError, CausalityAgent
 from mcp_client import MCPClientManager
 from server import _build_mcp_server_configs
@@ -37,6 +40,7 @@ load_dotenv(dotenv_path=Path(__file__).resolve().parent / ".env")
 
 MAX_QUESTION_CHARS = 500
 RESULT_PREVIEW_CHARS = 1500  # how much of each tool result to show in the trace
+ASK_LIMITER = guardrails.RateLimiter(int(os.getenv("ASK_RATE_LIMIT", "10") or 0), window=60)
 
 
 class TracingMCPClientManager(MCPClientManager):
@@ -65,8 +69,8 @@ class TracingMCPClientManager(MCPClientManager):
         return result, failure
 
 
-COLUMN_ARGS = ("exposure", "group", "x", "outcome", "y")
-STATS_TESTS = ("compare_groups", "correlation", "regression")
+COLUMN_ARGS = ("exposure", "treatment", "group", "x", "outcome", "y")
+STATS_TESTS = ("compare_groups", "correlation", "regression", "propensity_score")
 # Words a PubMed query may use for each NHANES column, so the trace can show which part of the
 # query stands for which tested variable. Longest first, so "body mass index" wins over "bmi".
 SEARCH_TERMS = {
@@ -164,7 +168,7 @@ def link_inputs(trace: list[dict[str, Any]], full_results: list[str]) -> None:
                 papers = i
 
         if tool in STATS_TESTS and not call.get("error"):
-            exposure = args.get("exposure") or args.get("group") or args.get("x")
+            exposure = args.get("exposure") or args.get("treatment") or args.get("group") or args.get("x")
             outcome = args.get("outcome") or args.get("y")
             if isinstance(exposure, str) and isinstance(outcome, str):
                 last_test = (i, exposure, outcome)
@@ -205,6 +209,16 @@ async def ask(request: Request) -> JSONResponse:
     required = os.getenv("DEMO_TOKEN")
     if required and not secrets.compare_digest(str(body.get("code", "")), required):
         return JSONResponse({"error": "Wrong or missing access code."}, status_code=401)
+    # Counted per client address. Behind a proxy that does not pass the client through, all users share one limit.
+    client = request.client.host if request.client else "unknown"
+    if not ASK_LIMITER.allow(client):
+        return JSONResponse({"error": "Too many questions. Please wait a minute and try again."},
+                            status_code=429, headers={"Retry-After": "60"})
+    verdict = guardrails.check_input(question)
+    if verdict.blocked:  # refuse before connecting to anything; the question itself is not echoed back
+        print(f"Guardrail blocked a question ({verdict.category}).", flush=True)
+        return JSONResponse({"error": guardrails.refusal(verdict), "blocked": True,
+                             "category": verdict.category}, status_code=400)
     use_backup = body.get("backup") is True
     if use_backup and not os.getenv("BACKUP_MODEL"):
         return JSONResponse({"error": "This copy has no backup model (BACKUP_MODEL is not set). "
@@ -233,7 +247,8 @@ async def ask(request: Request) -> JSONResponse:
         link_inputs(manager.trace, manager.full_results)
     except Exception:  # labels are display only: never let them cost the answer
         pass
-    return JSONResponse({
+    # Guardrail: censor secrets and personal data anywhere in the response, the trace included.
+    return JSONResponse(guardrails.redact_value({
         "question": question,
         "answer": answer,
         "error": error,
@@ -241,7 +256,7 @@ async def ask(request: Request) -> JSONResponse:
         "tool_calls": manager.trace,
         "mcp_problems": list(manager.connection_failures),
         "seconds": round(time.perf_counter() - start, 1),
-    }, status_code=status)
+    }), status_code=status)
 
 
 async def tools(request: Request) -> JSONResponse:
