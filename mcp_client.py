@@ -55,6 +55,10 @@ class MCPClientManager:
         self._discovered_tools: dict[str, Any] = {}
         self._tool_registry: dict[str, _ToolRoute] = {}
         self._connection_failures: list[str] = []
+        # Servers that timed out or failed during this question, with the reason. Later calls to
+        # their tools fail at once instead of waiting tool_timeout again (Failure 3 test, Dec 2:
+        # the model called a hung search_pubmed 3 times, 30 s each, despite the prompt rule).
+        self._down_servers: dict[str, str] = {}
         self._connection_attempted = False
         self._closed = False
 
@@ -77,6 +81,11 @@ class MCPClientManager:
     def connection_failures(self) -> tuple[str, ...]:
         """Connection and discovery issues for disclosure in the final answer."""
         return tuple(self._connection_failures)
+
+    @property
+    def down_servers(self) -> dict[str, str]:
+        """Servers skipped for the rest of this question, with why they were marked down."""
+        return dict(self._down_servers)
 
     @property
     def connected_servers(self) -> tuple[str, ...]:
@@ -290,6 +299,13 @@ class MCPClientManager:
             logger.warning("%s", error)
             return {"error": error}, error
         route = self._tool_registry[name]
+        if route.server_name in self._down_servers:
+            error = (
+                "MCP tool {0} skipped: server {1} {2} earlier in this question, so its tools "
+                "are not called again."
+            ).format(name, route.server_name, self._down_servers[route.server_name])
+            logger.warning("%s", error)
+            return {"error": error}, error
         try:
             parsed_arguments = self._parse_arguments(arguments)
             self._validate_arguments(parsed_arguments, route.schema)
@@ -325,12 +341,16 @@ class MCPClientManager:
         except asyncio.TimeoutError:
             message = "MCP tool {0} on {1} timed out.".format(name, route.server_name)
             logger.warning("%s", message)
+            self._down_servers[route.server_name] = "timed out"
             return {"error": message}, message
         except Exception as exc:
             message = "MCP tool {0} on {1} failed: {2}".format(
                 name, route.server_name, self._safe_error(exc)
             )
             logger.error("MCP tool execution failed: %s (%s)", name, self._safe_error(exc))
+            # A tool that reports its own error (isError above) leaves the server usable; an
+            # exception here means the call itself broke, such as a dropped connection.
+            self._down_servers[route.server_name] = "failed ({0})".format(exc.__class__.__name__)
             return {"error": message}, message
 
     @classmethod
