@@ -17,6 +17,7 @@ from __future__ import annotations
 import html
 import json
 import os
+import re
 import secrets
 import time
 from pathlib import Path
@@ -44,6 +45,7 @@ class TracingMCPClientManager(MCPClientManager):
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.trace: list[dict[str, Any]] = []
+        self.full_results: list[str] = []  # untruncated result text, one per trace entry, for link_inputs
 
     async def call_tool(self, name: Any, arguments: Any) -> tuple[dict[str, Any], str | None]:
         start = time.perf_counter()
@@ -51,6 +53,7 @@ class TracingMCPClientManager(MCPClientManager):
         result, failure = await super().call_tool(name, arguments)
         shown = result.get("structuredContent", result)
         text = json.dumps(self._json_safe(shown), ensure_ascii=False)
+        self.full_results.append(text)
         self.trace.append({
             "tool": name,
             "server": route.server_name if route else None,
@@ -60,6 +63,85 @@ class TracingMCPClientManager(MCPClientManager):
             "seconds": round(time.perf_counter() - start, 2),
         })
         return result, failure
+
+
+COLUMN_ARGS = ("exposure", "group", "x", "outcome", "y")
+STATS_TESTS = ("compare_groups", "correlation", "regression")
+
+
+def link_inputs(trace: list[dict[str, Any]], full_results: list[str]) -> None:
+    """Label each traced tool call with the earlier steps its arguments came from (display only).
+
+    A link is shown only when it can be checked: the argument value appears in that earlier
+    step's result (dataset name, column names, PMIDs), or the call repeats the exposure and
+    outcome of the last statistics test (PubMed search). Adds "inputs_from" (sentences) and
+    "uses_steps" (1-based step numbers) to each entry. The agent never sees these labels.
+    """
+    last_test: tuple[int, str, str] | None = None  # (index, exposure, outcome) of the last statistics test
+    papers: int | None = None  # index of the last successful get_abstracts
+
+    def found_in(value: str, index: int) -> bool:
+        return json.dumps(value, ensure_ascii=False) in full_results[index]
+
+    for i, call in enumerate(trace):
+        tool = call.get("tool")
+        args = call.get("arguments") if isinstance(call.get("arguments"), dict) else {}
+        links: list[tuple[int, str]] = []
+
+        def source(value: str, tools: tuple[str, ...]) -> int | None:
+            for j in range(i - 1, -1, -1):
+                if trace[j].get("tool") in tools and not trace[j].get("error") and found_in(value, j):
+                    return j
+            return None
+
+        dataset = args.get("dataset")
+        if isinstance(dataset, str):
+            j = source(dataset, ("list_datasets",))
+            if j is not None:
+                links.append((j, f"dataset {dataset} ← step {j + 1} list_datasets"))
+
+        columns = [args[k] for k in COLUMN_ARGS if isinstance(args.get(k), str)]
+        covariates = [c for c in args.get("covariates") or [] if isinstance(c, str)]
+        by_step: dict[int, list[str]] = {}
+        for column in columns + covariates:
+            j = source(column, ("describe_dataset",))
+            if j is not None:
+                by_step.setdefault(j, []).append(column)
+        for j, names in by_step.items():
+            links.append((j, f"columns {', '.join(names)} ← step {j + 1} describe_dataset"))
+
+        if tool == "regression" and papers is not None:
+            named = [c for c in covariates
+                     if re.search(rf"\b{re.escape(c.replace('_', ' '))}\b", full_results[papers], re.IGNORECASE)]
+            text = f"follow-up after the papers in step {papers + 1} get_abstracts"
+            if named:
+                text += f" (covariates also named in those abstracts: {', '.join(named)})"
+            links.append((papers, text))
+
+        if tool == "search_pubmed" and last_test is not None:
+            j, exposure, outcome = last_test
+            links.append((j, f"same exposure → outcome as step {j + 1} {trace[j].get('tool')}: {exposure} → {outcome}"))
+
+        if tool == "get_abstracts":
+            pmids = [str(p) for p in args.get("pmids") or []]
+            from_step: dict[int, int] = {}
+            for pmid in pmids:
+                j = source(pmid, ("search_pubmed",))
+                if j is not None:
+                    from_step[j] = from_step.get(j, 0) + 1
+            for j, count in from_step.items():
+                links.append((j, f"{count} of {len(pmids)} PMIDs ← step {j + 1} search_pubmed"))
+            if not call.get("error"):
+                papers = i
+
+        if tool in STATS_TESTS and not call.get("error"):
+            exposure = args.get("exposure") or args.get("group") or args.get("x")
+            outcome = args.get("outcome") or args.get("y")
+            if isinstance(exposure, str) and isinstance(outcome, str):
+                last_test = (i, exposure, outcome)
+
+        call["inputs_from"] = [text for _, text in links]
+        call["uses_steps"] = sorted({j + 1 for j, _ in links})
 
 
 def _model_name(backup: bool = False) -> str:
@@ -118,6 +200,10 @@ async def ask(request: Request) -> JSONResponse:
                 await agent.close()
         finally:
             await manager.close()
+    try:
+        link_inputs(manager.trace, manager.full_results)
+    except Exception:  # labels are display only: never let them cost the answer
+        pass
     return JSONResponse({
         "question": question,
         "answer": answer,
@@ -181,6 +267,7 @@ PAGE = """<!doctype html>
  details{border-top:1px solid #eee;padding:6px 0} summary{cursor:pointer;font-weight:600}
  pre{white-space:pre-wrap;word-break:break-word;background:#f3f4f6;padding:8px;border-radius:6px;font-size:.85rem}
  a{color:#1d4ed8}
+ ul.links{margin:.2rem 0 .4rem;padding-left:1.2rem;font-size:.9rem;color:#1f5f3a}
 </style></head><body>
 <h1>CausalityAI</h1>
 <p class="sub">Checks a causal health claim against NHANES data and PubMed research.
@@ -210,7 +297,12 @@ document.getElementById("f").addEventListener("submit", async (ev) => {
     if ((d.tool_calls || []).length) {
       const tc = el("div", "card"); tc.append(el("h2", null, "Tools the agent called"));
       d.tool_calls.forEach((c, i) => {
-        const det = el("details"); det.append(el("summary", null, `${i + 1}. ${c.tool} (${c.server || "?"}, ${c.seconds} s)${c.error ? " - ERROR" : ""}`));
+        const uses = (c.uses_steps || []).length ? ` ← uses step ${c.uses_steps.join(", ")}` : "";
+        const det = el("details"); det.append(el("summary", null, `${i + 1}. ${c.tool} (${c.server || "?"}, ${c.seconds} s)${uses}${c.error ? " - ERROR" : ""}`));
+        if ((c.inputs_from || []).length) {
+          det.append(el("p", "meta", "Inputs from earlier steps"));
+          const ul = el("ul", "links"); c.inputs_from.forEach(t => ul.append(el("li", null, t))); det.append(ul);
+        }
         det.append(el("p", "meta", "Arguments")); det.append(el("pre", null, JSON.stringify(c.arguments, null, 1)));
         if (c.error) det.append(el("p", "err", c.error));
         det.append(el("p", "meta", "Result")); det.append(el("pre", null, c.result));
