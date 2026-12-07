@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -34,7 +35,13 @@ def _build_mcp_server_configs() -> list[dict[str, Any]]:
     return configs
 
 
-async def run_question(question: str, backup: bool = False) -> str:
+# Exit code when the agent read no PubMed paper and its verdict was set to insufficient evidence
+# (1 is an agent crash, such as a Gemini error).
+EXIT_NO_PAPERS = 2
+
+
+async def run_question(question: str, backup: bool = False) -> tuple[str, bool]:
+    """Return the answer and whether the no-papers check replaced its verdict."""
     load_dotenv(dotenv_path=Path(__file__).resolve().parent / ".env")
     manager = MCPClientManager(server_configs=_build_mcp_server_configs())
     agent: CausalityAgent | None = None
@@ -48,7 +55,8 @@ async def run_question(question: str, backup: bool = False) -> str:
             flush=True,
         )
         agent = CausalityAgent(manager, backup=backup)
-        return await agent.run_agent(question)
+        answer = await agent.run_agent(question)
+        return answer, agent.no_papers_read
     finally:
         try:
             if agent is not None:
@@ -66,7 +74,11 @@ def main() -> None:
         help="use the backup model (BACKUP_MODEL through Ollama) instead of Gemini",
     )
     args = parser.parse_args()
-    print(asyncio.run(run_question(args.question, backup=args.backup)))
+    answer, no_papers_read = asyncio.run(run_question(args.question, backup=args.backup))
+    print(answer)
+    if no_papers_read:
+        print("Exiting with code {0}: no PubMed paper was read.".format(EXIT_NO_PAPERS), file=sys.stderr)
+        sys.exit(EXIT_NO_PAPERS)
 
 
 if __name__ == "__main__":

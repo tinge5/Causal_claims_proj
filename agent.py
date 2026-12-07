@@ -155,6 +155,21 @@ NO_SEARCH_NOTICE = (
     "statements about published research are unverified."
 )
 
+# No-papers check (Dec 7): in the Failure 1 test (Dec 2) PubMed was down and the agent still answered
+# "supported, causal", and a PubMed timeout (Failure 3) also produced an answer with no papers that
+# exited as if nothing were wrong. If the agent ran tools but no get_abstracts result returned a
+# paper, the code replaces the model's verdict with this one and the CLI exits with code 2.
+NO_PAPERS_VERDICT = (
+    "Verdict: insufficient evidence. The agent could not access PubMed papers, so no published "
+    "research was checked, and the dataset alone is cross-sectional and cannot show causation. "
+    "Any statement above about published research is unverified."
+)
+NO_PAPERS_NOTICE = (
+    "No-papers check: no get_abstracts result returned a paper, so the verdict was set to "
+    "insufficient evidence."
+)
+VERDICT_LABEL = re.compile(r"^[ \t]*Verdict\s*:", re.IGNORECASE | re.MULTILINE)
+
 # Gemini sometimes answers 503 "high demand" (2-3 of 10 questions in the Dec 3 tests). Wait this many
 # seconds and try again before giving up. Other errors, including the 429 quota error, are not retried.
 GEMINI_RETRY_DELAYS = (3.0, 8.0)
@@ -197,6 +212,8 @@ class CausalityAgent:
         self.tool_timeout = tool_timeout
         self._model_client = model_client
         self._owns_model_client = False
+        # Set by the no-papers check: the last answer's verdict was replaced because no paper was read.
+        self.no_papers_read = False
 
     async def run_agent(self, question: str) -> str:
         """Return the model's final answer, or an explicit iteration-limit notice.
@@ -207,6 +224,7 @@ class CausalityAgent:
         """
         if not isinstance(question, str) or not question.strip():
             raise ValueError("question must be a non-empty string")
+        self.no_papers_read = False
         verdict = guardrails.check_input(question)
         if verdict.blocked:
             logger.warning("Guardrail blocked a question: %s", verdict.category)
@@ -310,6 +328,7 @@ class CausalityAgent:
                     continue
                 if notice:
                     failures.append(notice)
+                text = self._no_papers_check(text, collected_tool_results, failures)
                 return self._append_failure_notice(
                     text or "Gemini returned no final text.", failures
                 )
@@ -459,6 +478,7 @@ class CausalityAgent:
                         continue
                     if notice:
                         failures.append(notice)
+                    text = self._no_papers_check(text, collected_tool_results, failures)
                     return self._append_failure_notice(
                         text or "The backup model returned no final text.", failures
                     )
@@ -525,6 +545,31 @@ class CausalityAgent:
     @classmethod
     def _unread_pmids(cls, text: str, collected_tool_results: list[dict[str, Any]]) -> list[str]:
         """PubMed IDs cited in the answer that no get_abstracts result returned, in order."""
+        read = cls._read_pmids(collected_tool_results)
+        cited = dict.fromkeys(PMID_IN_TEXT.findall(text or ""))
+        return [pmid for pmid in cited if pmid not in read]
+
+    def _no_papers_check(
+        self, text: str, collected_tool_results: list[dict[str, Any]], failures: list[str]
+    ) -> str:
+        """Replace the verdict with insufficient evidence when tools ran but no paper was read.
+
+        An answer that called no tools (a refusal, or a question the model declined) is left alone.
+        """
+        if not collected_tool_results or self._read_pmids(collected_tool_results):
+            return text
+        self.no_papers_read = True
+        print("No-papers check: no PubMed paper was read; verdict set to insufficient evidence.", flush=True)
+        failures.append(NO_PAPERS_NOTICE)
+        text = text or ""
+        labels = list(VERDICT_LABEL.finditer(text))
+        if labels:
+            text = text[: labels[-1].start()].rstrip()
+        return (text + "\n\n" + NO_PAPERS_VERDICT).lstrip()
+
+    @classmethod
+    def _read_pmids(cls, collected_tool_results: list[dict[str, Any]]) -> set[str]:
+        """PubMed IDs of the papers that get_abstracts results returned."""
         read: set[str] = set()
         for item in collected_tool_results:
             name = item.get("tool")
@@ -544,8 +589,7 @@ class CausalityAgent:
                     for article in payload.get("articles") or []:
                         if isinstance(article, dict) and article.get("pmid"):
                             read.add(str(article["pmid"]))
-        cited = dict.fromkeys(PMID_IN_TEXT.findall(text or ""))
-        return [pmid for pmid in cited if pmid not in read]
+        return read
 
     @staticmethod
     def _strip_thinking(text: str) -> str:
