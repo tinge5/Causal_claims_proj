@@ -172,7 +172,9 @@ VERDICT_LABEL = re.compile(r"^[ \t]*Verdict\s*:", re.IGNORECASE | re.MULTILINE)
 
 # Gemini sometimes answers 503 "high demand" (2-3 of 10 questions in the Dec 3 tests). Wait this many
 # seconds and try again before giving up. Other errors, including the 429 quota error, are not retried.
-GEMINI_RETRY_DELAYS = (3.0, 8.0)
+# The 20 s wait was added Dec 8: a run failed on its final answer after three 503s within about 11 s,
+# losing all 10 tool calls. Worst case, one model call now waits 31 s in total before giving up.
+GEMINI_RETRY_DELAYS = (3.0, 8.0, 20.0)
 
 
 class AgentError(RuntimeError):
