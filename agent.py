@@ -143,11 +143,17 @@ BACKUP_SYSTEM_INSTRUCTIONS = (
 # regression without calling search_pubmed or get_abstracts, so the no-papers check had to set the
 # verdict to insufficient evidence. If the backup answers before reading any paper, while the PubMed
 # tools are offered and none of them has failed, it is sent back once to read papers first.
+# Dec 8: Qwen3 8B usually calls one tool per turn, so a full run takes about 10 of the 12 turns and
+# left the papers check too few turns to send it back. The backup gets 2 extra turns; Gemini keeps 12.
+BACKUP_EXTRA_TURNS = 2
+
 PAPERS_FIX = (
     "Papers check: you have not read any PubMed papers yet, so your answer cannot compare the data "
     "with published research. Call search_pubmed for this claim now, then get_abstracts with 3 to 5 "
     "PubMed IDs from its results whose titles study the claim, then write the full final answer with "
-    "all seven labels. Cite only PubMed IDs that get_abstracts returned."
+    "all seven labels. Cite only PubMed IDs that get_abstracts returned. If a search found nothing, "
+    "search again with a few plain words, such as the exposure and the outcome, without MeSH tags "
+    "or filters."
 )
 
 
@@ -189,7 +195,8 @@ NO_PAPERS_NOTICE = (
     "No-papers check: no get_abstracts result returned a paper, so the verdict was set to "
     "insufficient evidence."
 )
-VERDICT_LABEL = re.compile(r"^[ \t]*Verdict\s*:", re.IGNORECASE | re.MULTILINE)
+# Also matches markdown forms such as **Verdict:** or ## Verdict:, which the backup model writes.
+VERDICT_LABEL = re.compile(r"^[ \t]*[*_#]*[ \t]*Verdict[*_ \t]*:", re.IGNORECASE | re.MULTILINE)
 
 # Gemini sometimes answers 503 "high demand" (2-3 of 10 questions in the Dec 3 tests). Wait this many
 # seconds and try again before giving up. Other errors, including the 429 quota error, are not retried.
@@ -444,15 +451,16 @@ class CausalityAgent:
         failures = list(self.mcp_manager.connection_failures)
         collected_tool_results: list[dict[str, Any]] = []
         failed_tools: set[str] = set()
+        limit = self.max_iterations + BACKUP_EXTRA_TURNS
         asked_again = False
         citation_fix_sent = False
         papers_fix_sent = False
 
         async with httpx.AsyncClient(timeout=self.tool_timeout) as http:
-            for iteration in range(self.max_iterations):
+            for iteration in range(limit):
                 print(
                     "Waiting for backup model {0} ({1}/{2})...".format(
-                        self.model, iteration + 1, self.max_iterations
+                        self.model, iteration + 1, limit
                     ),
                     flush=True,
                 )
@@ -497,7 +505,7 @@ class CausalityAgent:
                     # Needs a search, an abstracts call and a final answer: at least 3 more turns.
                     if (
                         not papers_fix_sent
-                        and iteration < self.max_iterations - 3
+                        and iteration < limit - 3
                         and self._needs_papers(collected_tool_results, failed_tools)
                     ):
                         papers_fix_sent = True
@@ -506,7 +514,7 @@ class CausalityAgent:
                         messages.append({"role": "user", "content": PAPERS_FIX})
                         continue
                     problem, fix, notice = self._answer_check(text, collected_tool_results)
-                    if fix and not citation_fix_sent and iteration < self.max_iterations - 1:
+                    if fix and not citation_fix_sent and iteration < limit - 1:
                         citation_fix_sent = True
                         print("Citation check: {0}; asking the model to fix it.".format(problem), flush=True)
                         messages.append({"role": "assistant", "content": text})
@@ -550,7 +558,7 @@ class CausalityAgent:
                         }
                     )
 
-        return self._iteration_limit(collected_tool_results, failures)
+        return self._iteration_limit(collected_tool_results, failures, limit)
 
     @classmethod
     def _tool_result_text(cls, result: Any) -> str:
@@ -731,13 +739,13 @@ class CausalityAgent:
         return [types.Tool(function_declarations=tool_declarations)] if tool_declarations else []
 
     def _iteration_limit(
-        self, collected_tool_results: list[dict[str, Any]], failures: list[str]
+        self, collected_tool_results: list[dict[str, Any]], failures: list[str], limit: int | None = None
     ) -> str:
         message = (
             "The agent reached the configured limit of {0} tool-call iterations "
             "before completing the required evidence workflow or producing a final synthesis. "
             "Tool responses collected: {1}"
-        ).format(self.max_iterations, self._json_for_display(collected_tool_results))
+        ).format(limit or self.max_iterations, self._json_for_display(collected_tool_results))
         return self._append_failure_notice(message, failures)
 
     async def _generate(self, client: Any, history: list[Any], tools: list[Any]) -> Any:
