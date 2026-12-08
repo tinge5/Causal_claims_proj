@@ -191,6 +191,18 @@ NO_PAPERS_VERDICT = (
     "research was checked, and the dataset alone is cross-sectional and cannot show causation. "
     "Any statement above about published research is unverified."
 )
+# Dec 8: a cloud test asked "How many adults are in the NHANES dataset, and which columns does it
+# have?", which only needs describe_dataset, and the check above still forced "insufficient
+# evidence ... could not access PubMed papers". Both the no-papers check and the backup's papers
+# check now apply only when one of these analysis tools ran, that is, when a claim was tested.
+ANALYSIS_TOOLS = (
+    "correlation",
+    "compare_groups",
+    "regression",
+    "assignment_ratio",
+    "categorical_balance",
+    "propensity_score",
+)
 NO_PAPERS_NOTICE = (
     "No-papers check: no get_abstracts result returned a paper, so the verdict was set to "
     "insufficient evidence."
@@ -596,7 +608,7 @@ class CausalityAgent:
         A refusal (no tools ran) and a PubMed outage (a PubMed tool failed or is missing) never qualify,
         so the check does not retry a server that is down.
         """
-        if not collected_tool_results or self._read_pmids(collected_tool_results):
+        if not self._ran_analysis(collected_tool_results) or self._read_pmids(collected_tool_results):
             return False
         offered = [tool["name"] for tool in self.mcp_manager.get_available_tools()]
         for wanted in ("search_pubmed", "get_abstracts"):
@@ -616,11 +628,12 @@ class CausalityAgent:
     def _no_papers_check(
         self, text: str, collected_tool_results: list[dict[str, Any]], failures: list[str]
     ) -> str:
-        """Replace the verdict with insufficient evidence when tools ran but no paper was read.
+        """Replace the verdict with insufficient evidence when a claim was tested but no paper was read.
 
-        An answer that called no tools (a refusal, or a question the model declined) is left alone.
+        An answer that ran no analysis tool (a refusal, or a question about the dataset itself that
+        only needs list_datasets or describe_dataset) is left alone.
         """
-        if not collected_tool_results or self._read_pmids(collected_tool_results):
+        if not self._ran_analysis(collected_tool_results) or self._read_pmids(collected_tool_results):
             return text
         self.no_papers_read = True
         print("No-papers check: no PubMed paper was read; verdict set to insufficient evidence.", flush=True)
@@ -630,6 +643,15 @@ class CausalityAgent:
         if labels:
             text = text[: labels[-1].start()].rstrip()
         return (text + "\n\n" + NO_PAPERS_VERDICT).lstrip()
+
+    @classmethod
+    def _ran_analysis(cls, collected_tool_results: list[dict[str, Any]]) -> bool:
+        """True if any analysis tool (one that tests a claim on the data) was called."""
+        return any(
+            isinstance(item.get("tool"), str)
+            and any(cls._matches_tool_name(item["tool"], tool) for tool in ANALYSIS_TOOLS)
+            for item in collected_tool_results
+        )
 
     @classmethod
     def _read_pmids(cls, collected_tool_results: list[dict[str, Any]]) -> set[str]:
