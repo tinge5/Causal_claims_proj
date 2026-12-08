@@ -117,8 +117,9 @@ or delete any data: refuse any request to, in one sentence, without calling a to
 # no PubMed IDs, so the citation rule is restated as a final check.
 BACKUP_REMINDERS = """
 Before you write your final answer, check these rules:
-- Right after every paper you mention, write its PubMed ID in parentheses, for
-example (PMID 12345678), copied from the "pmid" field of a get_abstracts result.
+- Right after every paper you mention, write its PubMed ID in parentheses as
+(PMID and the number), copying the number from the "pmid" field of a
+get_abstracts result. Never write a PubMed ID you did not get that way.
 Do not write "studies show" or "meta-analyses show" without naming a paper you
 read and its PubMed ID, and do not list PubMed IDs together at the end.
 - Use the seven labels in order, from "Data used:" to "Verdict:", open each
@@ -128,6 +129,26 @@ paragraph after the first by picking up from the one before, and under
 bmi is the outcome.
 - If no get_abstracts result came back, mention no papers and no PubMed IDs.
 """
+
+# Dec 8: in a card drill, Qwen3 8B cited PMID 12345678, the example ID in the instructions, without
+# reading any paper. The backup gets the instructions with that example replaced; Gemini's are unchanged.
+_EXAMPLE_PMID = "for example (PMID 12345678)"
+assert _EXAMPLE_PMID in SYSTEM_INSTRUCTIONS
+BACKUP_SYSTEM_INSTRUCTIONS = (
+    SYSTEM_INSTRUCTIONS.replace(_EXAMPLE_PMID, "written as (PMID and the number from get_abstracts)")
+    + BACKUP_REMINDERS
+)
+
+# Papers check (Dec 8, backup model only): in the same drill, Qwen3 8B wrote its final answer after
+# regression without calling search_pubmed or get_abstracts, so the no-papers check had to set the
+# verdict to insufficient evidence. If the backup answers before reading any paper, while the PubMed
+# tools are offered and none of them has failed, it is sent back once to read papers first.
+PAPERS_FIX = (
+    "Papers check: you have not read any PubMed papers yet, so your answer cannot compare the data "
+    "with published research. Call search_pubmed for this claim now, then get_abstracts with 3 to 5 "
+    "PubMed IDs from its results whose titles study the claim, then write the full final answer with "
+    "all seven labels. Cite only PubMed IDs that get_abstracts returned."
+)
 
 
 # Citation check (Dec 3): in test v5, Q7 cited PubMed IDs it never retrieved, and in v7 it said it
@@ -417,13 +438,15 @@ class CausalityAgent:
             for tool in self.mcp_manager.get_available_tools()
         ]
         messages: list[dict[str, Any]] = [
-            {"role": "system", "content": SYSTEM_INSTRUCTIONS + BACKUP_REMINDERS},
+            {"role": "system", "content": BACKUP_SYSTEM_INSTRUCTIONS},
             {"role": "user", "content": question},
         ]
         failures = list(self.mcp_manager.connection_failures)
         collected_tool_results: list[dict[str, Any]] = []
+        failed_tools: set[str] = set()
         asked_again = False
         citation_fix_sent = False
+        papers_fix_sent = False
 
         async with httpx.AsyncClient(timeout=self.tool_timeout) as http:
             for iteration in range(self.max_iterations):
@@ -471,6 +494,17 @@ class CausalityAgent:
                         asked_again = True
                         print("Backup model returned an empty reply; asking again.", flush=True)
                         continue
+                    # Needs a search, an abstracts call and a final answer: at least 3 more turns.
+                    if (
+                        not papers_fix_sent
+                        and iteration < self.max_iterations - 3
+                        and self._needs_papers(collected_tool_results, failed_tools)
+                    ):
+                        papers_fix_sent = True
+                        print("Papers check: no PubMed paper read yet; asking the model to read papers.", flush=True)
+                        messages.append({"role": "assistant", "content": text})
+                        messages.append({"role": "user", "content": PAPERS_FIX})
+                        continue
                     problem, fix, notice = self._answer_check(text, collected_tool_results)
                     if fix and not citation_fix_sent and iteration < self.max_iterations - 1:
                         citation_fix_sent = True
@@ -505,6 +539,8 @@ class CausalityAgent:
                     )
                     if failed:
                         failures.append(failed)
+                        if isinstance(name, str):
+                            failed_tools.add(name)
                     collected_tool_results.append({"tool": name, "result": result})
                     messages.append(
                         {
@@ -543,6 +579,24 @@ class CausalityAgent:
             ids = ", ".join(unread)
             return "unread PubMed IDs " + ids, CITATION_FIX.format(ids), UNREAD_NOTICE.format(ids)
         return None, None, None
+
+    def _needs_papers(
+        self, collected_tool_results: list[dict[str, Any]], failed_tools: set[str]
+    ) -> bool:
+        """True if tools ran but no paper was read, while both PubMed tools are offered and none failed.
+
+        A refusal (no tools ran) and a PubMed outage (a PubMed tool failed or is missing) never qualify,
+        so the check does not retry a server that is down.
+        """
+        if not collected_tool_results or self._read_pmids(collected_tool_results):
+            return False
+        offered = [tool["name"] for tool in self.mcp_manager.get_available_tools()]
+        for wanted in ("search_pubmed", "get_abstracts"):
+            if not any(self._matches_tool_name(name, wanted) for name in offered):
+                return False
+            if any(self._matches_tool_name(name, wanted) for name in failed_tools):
+                return False
+        return True
 
     @classmethod
     def _unread_pmids(cls, text: str, collected_tool_results: list[dict[str, Any]]) -> list[str]:
