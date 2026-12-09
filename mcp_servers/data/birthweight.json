@@ -1,0 +1,17 @@
+{
+  "description": "Birth weights of successive babies born to the same mothers: 878 mothers with 5 births each (observational, longitudinal)",
+  "source": "Longitudinal Data Analysis course dataset (observational data)",
+  "rows": 4390,
+  "columns": {
+    "ID": "Mother identifier; each mother has 5 rows, one per baby (an identifier, not a variable to analyse)",
+    "Order": "Birth order of the baby for this mother: 1 = first baby up to 5 = fifth baby",
+    "Weight": "Birth weight of the baby in grams",
+    "Age": "Mother's age in years when this baby was born"
+  },
+  "caveats": [
+    "Repeated measures: each mother contributes 5 births, so rows are not independent. Tests that treat every row as a separate person overstate certainty (p-values too small, confidence intervals too narrow).",
+    "Order and Age rise together within each mother (later babies are born at older ages), so their separate effects are hard to tell apart.",
+    "Observational data: mothers were not assigned an age or a birth order, and nothing else about the mother or pregnancy (smoking, health, gestational age, income) was recorded to adjust for.",
+    "Only mothers with exactly 5 births are included, so results may not apply to mothers with fewer children."
+  ]
+}
