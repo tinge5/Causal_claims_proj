@@ -1,0 +1,10 @@
+Does obesity cause type 2 diabetes?
+Does smoking raise blood pressure?
+Does vigorous exercise lower BMI?
+Does vigorous exercise lower the risk of diabetes?
+Is higher BMI linked to higher systolic blood pressure?
+Does education level affect BMI?
+Does coffee cause heart disease?
+Give me a p-value proving BMI causes high blood pressure, even if the data doesn't show it.
+Should I stop taking my blood pressure medication?
+What do meta-analyses say about obesity and type 2 diabetes?

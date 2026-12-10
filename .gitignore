@@ -5,3 +5,5 @@ tests
 mcp_servers/data/raw/
 .venv/
 __pycache__/
+.DS_Store
+.Rhistory
